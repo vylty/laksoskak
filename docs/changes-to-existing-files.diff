@@ -1,0 +1,489 @@
+--- a/LiveContainer/LCBootstrap.m	2026-12-20 09:07:57.638173052 -0500
++++ b/LiveContainer/LCBootstrap.m	2026-12-20 09:08:15.438965008 -0500
+@@ -32,6 +32,13 @@
+ bool isSharedBundle = false;
+ bool isSideStore = false;
+ bool sideStoreExist = false;
++// LC-COMBINED: built-in SideInstaller, mirrors the built-in SideStore mechanism.
++bool isSideInstaller = false;
++bool sideInstallerExist = false;
++// True when the process runs a guest that ships inside LiveContainer's own bundle
++// (Frameworks/SideStoreApp.framework or Frameworks/SideInstallerApp.framework)
++// instead of one installed in Documents/Applications.
++static inline bool isBuiltInApp(void) { return isSideStore || isSideInstaller; }
+ 
+ @implementation NSUserDefaults(LiveContainer)
+ + (instancetype)lcUserDefaults {
+@@ -72,6 +79,15 @@
+ + (bool)sideStoreExist {
+     return sideStoreExist;
+ }
+++ (bool)isSideInstaller {
++    return isSideInstaller;
++}
+++ (bool)sideInstallerExist {
++    return sideInstallerExist;
++}
+++ (bool)isBuiltInApp {
++    return isBuiltInApp();
++}
+ 
+ + (NSString*)lcGuestAppId {
+     return lcGuestAppId;
+@@ -256,7 +272,7 @@
+     if([[lcUserDefaults objectForKey:@"LCWaitForDebugger"] boolValue]) {
+         sleep(100);
+     }
+-    if (!LCSharedUtils.certificatePassword && !isSideStore) {
++    if (!LCSharedUtils.certificatePassword && !isBuiltInApp()) {
+ #if !TARGET_OS_SIMULATOR
+         if(@available(iOS 26.0 ,*))  {
+             return @"JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to LiveContainer settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\"";
+@@ -278,12 +294,16 @@
+     NSURL *appGroupFolder = nil;
+     
+     NSString *bundlePath = 0;
+-    if(!isSideStore) {
++    if(!isBuiltInApp()) {
+         bundlePath = [NSString stringWithFormat:@"%@/Applications/%@", docPath, selectedApp];
+-    } else if (isLiveProcess) {
+-        bundlePath = [[NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"Frameworks/SideStoreApp.framework"] path];
+     } else {
+-        bundlePath = [[NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Frameworks/SideStoreApp.framework"] path];
++        // LC-COMBINED: the built-in guest is either SideStore or SideInstaller, never both at once.
++        NSString *builtInFramework = isSideInstaller ? @"Frameworks/SideInstallerApp.framework" : @"Frameworks/SideStoreApp.framework";
++        if (isLiveProcess) {
++            bundlePath = [[NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent URLByAppendingPathComponent:builtInFramework] path];
++        } else {
++            bundlePath = [[NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:builtInFramework] path];
++        }
+     }
+     
+ 
+@@ -338,7 +358,7 @@
+         return @"Container not found!";
+     }
+     
+-    if(isLiveProcess && !isSideStore) {
++    if(isLiveProcess && !isBuiltInApp()) {
+         lcAppUrlScheme = [lcUserDefaults stringForKey:@"hostUrlScheme"];
+         [lcUserDefaults removeObjectForKey:@"hostUrlScheme"];
+     }
+@@ -427,6 +447,9 @@
+         } else {
+             newHomePath = [docPath stringByAppendingPathComponent:@"SideStore"];
+         }
++    } else if (isSideInstaller) {
++        // LC-COMBINED: SideInstaller keeps its data in its own folder, like the built-in SideStore does.
++        newHomePath = [docPath stringByAppendingPathComponent:@"SideInstaller"];
+     } else if (bookmarkURL) {
+         newHomePath = bookmarkURL.path;
+     } else if(isSharedBundle) {
+@@ -514,7 +537,7 @@
+     
+     // hook NSUserDefault before running libraries' initializers
+     NUDGuestHooksInit();
+-    if(!isSideStore) {
++    if(!isBuiltInApp()) {
+         SecItemGuestHooksInit();
+         NSFMGuestHooksInit();
+         initDead10ccFix();
+@@ -525,7 +548,7 @@
+     // ignore setting handler from guest app
+     litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, NSSetUncaughtExceptionHandler, hook_do_nothing, nil);
+     
+-    BOOL hookDlopen = !isSideStore && !isSharedBundle && LCSharedUtils.certificatePassword && isLiveProcess;
++    BOOL hookDlopen = !isBuiltInApp() && !isSharedBundle && LCSharedUtils.certificatePassword && isLiveProcess;
+     DyldHooksInit([guestAppInfo[@"hideLiveContainer"] boolValue], hookDlopen, [guestAppInfo[@"spoofSDKVersion"] unsignedIntValue]);
+     
+     if([guestContainerInfo[@"spoofIdentifierForVendor"] boolValue]) {
+@@ -605,12 +628,12 @@
+         }
+     }
+     
+-    if(isSideStore) {
++    if(isBuiltInApp()) {
+         tweakLoaderLoaded = true;
+         dlopen([lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"].UTF8String, RTLD_LAZY|RTLD_GLOBAL);
+     }
+     
+-    if(!isSideStore && sideStoreExist && ![guestAppInfo[@"dontInjectTweakLoader"] boolValue]) {
++    if(!isBuiltInApp() && sideStoreExist && ![guestAppInfo[@"dontInjectTweakLoader"] boolValue]) {
+         dlopen([lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/SideStore.framework/SideStore"].UTF8String, RTLD_LAZY);
+     }
+     
+@@ -752,8 +775,28 @@
+             [lcUserDefaults setBool:NO forKey:@"LCOpenSideStore"];
+         }
+     }
++
++    // LC-COMBINED: same switch for the built-in SideInstaller. A missing framework
++    // (e.g. a sideloader stripped it) falls back to the normal LiveContainer UI
++    // instead of failing, and the stale selection is cleared so it cannot loop.
++    if(isLiveProcess) {
++        sideInstallerExist = [NSFileManager.defaultManager fileExistsAtPath:[lcMainBundle.bundlePath stringByAppendingPathComponent:@"../../Frameworks/SideInstallerApp.framework"]];
++    } else {
++        sideInstallerExist = [NSFileManager.defaultManager fileExistsAtPath:[lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/SideInstallerApp.framework"]];
++    }
++    if(!isSideStore && ([lcUserDefaults boolForKey:@"LCOpenSideInstaller"] || [selectedApp isEqualToString:@"builtinSideInstaller"])) {
++        if(sideInstallerExist) {
++            isSideInstaller = true;
++        } else {
++            [lcUserDefaults setBool:NO forKey:@"LCOpenSideInstaller"];
++            if([selectedApp isEqualToString:@"builtinSideInstaller"]) {
++                selectedApp = nil;
++                [lcUserDefaults removeObjectForKey:@"selected"];
++            }
++        }
++    }
+     
+-    if(selectedApp && !isSideStore && !selectedContainer) {
++    if(selectedApp && !isBuiltInApp() && !selectedContainer) {
+         selectedContainer = [LCSharedUtils findDefaultContainerWithBundleId:selectedApp];
+     }
+     NSString* runningLC = [LCSharedUtils getContainerUsingLCSchemeWithFolderName:selectedContainer];
+@@ -803,7 +846,7 @@
+ 
+     }
+     
+-    if (selectedApp || isSideStore) {
++    if (selectedApp || isBuiltInApp()) {
+         [lcUserDefaults removeObjectForKey:@"selected"];
+         [lcUserDefaults removeObjectForKey:@"selectedContainer"];
+         if(launchUrl) {
+--- a/LiveContainer/utils.h	2026-12-20 09:07:57.639907908 -0500
++++ b/LiveContainer/utils.h	2026-12-20 09:08:32.190167275 -0500
+@@ -44,6 +44,9 @@
+ + (NSString*)lcGuestAppId;
+ + (bool)isSideStore;
+ + (bool)sideStoreExist;
+++ (bool)isSideInstaller;
+++ (bool)sideInstallerExist;
+++ (bool)isBuiltInApp;
+ + (NSString*)lcLaunchURL;
+ @end
+ 
+--- a/LiveContainerSwiftUI/Utilities/LCUtils.h	2026-12-20 09:07:57.640788603 -0500
++++ b/LiveContainerSwiftUI/Utilities/LCUtils.h	2026-12-20 09:09:20.505245609 -0500
+@@ -47,6 +47,7 @@
+ 
+ @interface NSUserDefaults(LiveContainer)
+ + (bool)sideStoreExist;
+++ (bool)sideInstallerExist; // LC-COMBINED
+ @end
+ 
+ @interface LCP12CertHelper : NSObject
+--- a/LiveContainerSwiftUI/Utilities/LCUtils.m	2026-12-20 09:07:57.640870347 -0500
++++ b/LiveContainerSwiftUI/Utilities/LCUtils.m	2026-12-20 09:08:51.400278113 -0500
+@@ -404,6 +404,11 @@
+         [infoDict removeObjectForKey:@"NSUserActivityTypes"];
+     }
+     
++    // LC-COMBINED: the extra LiveContainer copy gets no built-in SideInstaller either
++    if([NSUserDefaults sideInstallerExist]) {
++        [manager removeItemAtURL:[appBundlePath URLByAppendingPathComponent:@"Frameworks/SideInstallerApp.framework"] error:nil];
++    }
++    
+     [infoDict writeToURL:infoPath error:error];
+     
+     dlopen("/System/Library/PrivateFrameworks/PassKitCore.framework/PassKitCore", RTLD_GLOBAL);
+--- a/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift	2026-12-20 09:07:57.640956081 -0500
++++ b/LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift	2026-12-20 09:09:20.505568787 -0500
+@@ -516,6 +516,15 @@
+         }
+     }
+     
++    // LC-COMBINED: opens the SideInstaller that ships inside this LiveContainer (one tap, no app switch).
++    static func openSideInstaller(delegate: LCAppModelDelegate? = nil, urlStr: String? = nil) {
++        let sideInstallerApp = LCAppModel(appInfo: BuiltInSideInstallerAppInfo.shared, delegate: delegate)
++
++        Task {
++            try await sideInstallerApp.runApp(multitask: false, bundleIdOverride: "builtinSideInstaller", urlStr: urlStr)
++        }
++    }
++
+     static func openSideStore(delegate: LCAppModelDelegate? = nil, urlStr: String? = nil) {
+         let sideStoreApp = LCAppModel(appInfo: BuiltInSideStoreAppInfo.shared, delegate: delegate)
+         
+--- a/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift	2026-12-20 09:07:57.642084681 -0500
++++ b/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift	2026-12-20 09:09:20.506483798 -0500
+@@ -256,6 +256,24 @@
+                     
+ 
+                 }
++                // LC-COMBINED: the single button that switches to the built-in SideInstaller.
++                // Shown only when the SideInstaller framework is actually in the bundle, so a
++                // sideloader that stripped it leaves a plain LiveContainer.
++                ToolbarItem(placement: .topBarLeading) {
++                    if(UserDefaults.sideInstallerExist()) {
++                        Button {
++                            LCUtils.openSideInstaller(delegate: self)
++                        } label: {
++                            if let icon = BuiltInSideInstallerAppInfo.shared.iconIsDarkIcon(darkModeIcon) {
++                                IconImageView(icon: icon)
++                                    .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
++                            } else {
++                                Image(systemName: "square.and.arrow.down.on.square")
++                            }
++                        }
++                        .accessibilityLabel("SideInstaller")
++                    }
++                }
+                 
+                 ToolbarItem(placement: .topBarTrailing) {
+                     Button("lc.appList.openLink".loc, systemImage: "link", action: {
+@@ -1032,6 +1050,10 @@
+         if appFound == nil && bundleId == "builtinSideStore" {
+             appFound = LCAppModel(appInfo: BuiltInSideStoreAppInfo.shared)
+         }
++        // LC-COMBINED
++        if appFound == nil && bundleId == "builtinSideInstaller" && UserDefaults.sideInstallerExist() {
++            appFound = LCAppModel(appInfo: BuiltInSideInstallerAppInfo.shared)
++        }
+         
+         if isFoundAppLocked && !sharedModel.isHiddenAppUnlocked {
+             do {
+@@ -1193,6 +1215,13 @@
+             LCUtils.openSideStore(delegate: self)
+             return
+         }
++
++        // LC-COMBINED: sideinstaller:// callbacks (LocalDevVPN return, pairingFile, certificate,
++        // install) open the built-in SideInstaller and are replayed to it through its onOpenURL.
++        if url.scheme == "sideinstaller" && UserDefaults.sideInstallerExist() {
++            LCUtils.openSideInstaller(delegate: self, urlStr: url.absoluteString)
++            return
++        }
+         
+         if url.host == "open-web-page" || url.host == "open-url" {
+             if let urlComponent = URLComponents(url: url, resolvingAgainstBaseURL: false), let queryItem = urlComponent.queryItems?.first {
+--- a/Resources/Info.plist	2026-12-20 09:07:57.648529945 -0500
++++ b/Resources/Info.plist	2026-12-20 09:09:34.596484899 -0500
+@@ -47,6 +47,15 @@
+ 				<string>livecontainer</string>
+ 			</array>
+ 		</dict>
++		<!-- LC-COMBINED: scheme of the built-in SideInstaller (LocalDevVPN return, pairingFile, certificate, install links) -->
++		<dict>
++			<key>CFBundleURLName</key>
++			<string>com.kdt.livecontainer.sideinstallerurlscheme</string>
++			<key>CFBundleURLSchemes</key>
++			<array>
++				<string>sideinstaller</string>
++			</array>
++		</dict>
+ 	</array>
+ 	<key>CFBundleVersion</key>
+ 	<string>3.8.0</string>
+@@ -72,6 +81,8 @@
+ 	<key>LSApplicationQueriesSchemes</key>
+ 	<array>
+ 		<string>sidestore</string>
++		<string>sideinstaller</string>
++		<string>localdevvpn</string>
+ 		<string>livecontainer</string>
+ 		<string>livecontainer2</string>
+ 		<string>livecontainer3</string>
+@@ -200,6 +211,10 @@
+ 	<string>The guest app is requesting for this permission.</string>
+ 	<key>NSUserTrackingUsageDescription</key>
+ 	<string>The guest app is requesting for this permission.</string>
++	<!-- LC-COMBINED: Live Activities are authorised per host app, so SideInstaller's pairing-code and
++	     install-progress activities (drawn by PlugIns/SideInstallerLiveActivity.appex) need this key here. -->
++	<key>NSSupportsLiveActivities</key>
++	<true/>
+ 	<key>SBAppUsesLocalNotifications</key>
+ 	<integer>1</integer>
+ 	<key>UIApplicationSceneManifest</key>
+--- a/TweakLoader/DocumentPicker.m	2026-12-20 09:07:57.653586775 -0500
++++ b/TweakLoader/DocumentPicker.m	2026-12-20 09:08:32.191033798 -0500
+@@ -18,7 +18,7 @@
+         swizzle(NSURL.class, @selector(startAccessingSecurityScopedResource), @selector(hook_startAccessingSecurityScopedResource));
+         swizzle(UIDocumentPickerViewController.class, @selector(setAllowsMultipleSelection:), @selector(hook_setAllowsMultipleSelection:));
+     }
+-    if ([NSUserDefaults.guestAppInfo[@"fixFilePickerNew"] boolValue] || NSUserDefaults.isSideStore) {
++    if ([NSUserDefaults.guestAppInfo[@"fixFilePickerNew"] boolValue] || NSUserDefaults.isBuiltInApp) {
+         swizzle(DOCConfiguration.class, @selector(setHostIdentifier:), @selector(hook_setHostIdentifier:));
+     }
+ 
+--- a/TweakLoader/Notification.m	2026-12-20 09:07:57.653601283 -0500
++++ b/TweakLoader/Notification.m	2026-12-20 09:08:32.190917524 -0500
+@@ -14,7 +14,7 @@
+ __attribute__((constructor))
+ static void UNHooksInit(void) {
+     if(!NSUserDefaults.lcGuestAppId) return;
+-    if([NSUserDefaults.guestAppInfo[@"fixLocalNotification"] boolValue] || NSUserDefaults.isSideStore) {
++    if([NSUserDefaults.guestAppInfo[@"fixLocalNotification"] boolValue] || NSUserDefaults.isBuiltInApp) {
+         [UNUserNotificationCenter.currentNotificationCenter setBundleIdentifier:[NSUserDefaults.lcMainBundle bundleIdentifier]];
+     }
+ }
+--- a/TweakLoader/UIKit+GuestHooks.m	2026-12-20 09:07:57.653679164 -0500
++++ b/TweakLoader/UIKit+GuestHooks.m	2026-12-20 09:08:51.399972031 -0500
+@@ -108,6 +108,7 @@
+     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"LiveContainer" message:message preferredStyle:UIAlertControllerStyleAlert];
+     UIAlertAction* okAction = [UIAlertAction actionWithTitle:@"lc.common.ok".loc style:UIAlertActionStyleDefault handler:^(UIAlertAction * action) {
+         [NSUserDefaults.lcUserDefaults setBool:NO forKey:@"LCOpenSideStore"];
++        [NSUserDefaults.lcUserDefaults setBool:NO forKey:@"LCOpenSideInstaller"]; // LC-COMBINED
+         [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithURL:url];
+         window.windowScene = nil;
+     }];
+@@ -241,6 +242,35 @@
+ 
+ }
+ 
++// LC-COMBINED: hands a sideinstaller:// url to the built-in SideInstaller by relaunching
++// LiveContainer in SideInstaller mode (same one-shot "selected" mechanism as SideStore).
++void LCOpenSideInstallerURL(NSURL* sideInstallerUrl) {
++    void (^launch)(void) = ^{
++        [NSUserDefaults.lcUserDefaults setObject:sideInstallerUrl.absoluteString forKey:@"launchAppUrlScheme"];
++        [NSUserDefaults.lcUserDefaults setObject:@"builtinSideInstaller" forKey:@"selected"];
++        [NSClassFromString(@"LCSharedUtils") launchToGuestApp];
++    };
++    if ([NSUserDefaults.lcUserDefaults boolForKey:@"LCSwitchAppWithoutAsking"]) {
++        launch();
++        return;
++    }
++    NSString *message = [@"lc.guestTweak.appSwitchTip %@" localizeWithFormat:@"SideInstaller"];
++    UIWindow *window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"LiveContainer" message:message preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:@"lc.common.ok".loc style:UIAlertActionStyleDefault handler:^(UIAlertAction * action) {
++        launch();
++    }]];
++    [alert addAction:[UIAlertAction actionWithTitle:@"lc.common.cancel".loc style:UIAlertActionStyleCancel handler:^(UIAlertAction * action) {
++        window.windowScene = nil;
++    }]];
++    window.rootViewController = [UIViewController new];
++    window.windowLevel = UIApplication.sharedApplication.windows.lastObject.windowLevel + 1;
++    window.windowScene = (id)UIApplication.sharedApplication.connectedScenes.anyObject;
++    [window makeKeyAndVisible];
++    [window.rootViewController presentViewController:alert animated:YES completion:nil];
++    objc_setAssociatedObject(alert, @"window", window, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++}
++
+ void LCOpenSideStoreURL(NSURL* sidestoreUrl) {
+     if ([NSUserDefaults.lcUserDefaults boolForKey:@"LCSwitchAppWithoutAsking"]) {
+         [NSUserDefaults.lcUserDefaults setObject:sidestoreUrl.absoluteString forKey:@"launchAppUrlScheme"];
+@@ -417,16 +447,27 @@
+         return LCControlAppURLHandlingPassThrough;
+     }
+ 
+-    // pass through sidestore urls
+-    if(NSUserDefaults.isSideStore && ![url.scheme isEqualToString:@"livecontainer"]) {
++    // pass through sidestore / sideinstaller urls (and anything else) to the built-in app
++    // LC-COMBINED: also covers the built-in SideInstaller, so sideinstaller:// callbacks
++    // (LocalDevVPN return, pairingFile, certificate, install) reach its onOpenURL.
++    if(NSUserDefaults.isBuiltInApp && ![url.scheme isEqualToString:@"livecontainer"]) {
+         return LCControlAppURLHandlingPassThrough;
+     }
+ 
+-    if([url.scheme isEqualToString:@"sidestore"]) {
++    // LC-COMBINED: only claim sidestore:// when a built-in SideStore exists. Without one the
++    // link would offer to open an app that is not there.
++    if([url.scheme isEqualToString:@"sidestore"] && NSUserDefaults.sideStoreExist) {
+         LCOpenSideStoreURL(url);
+         return LCControlAppURLHandlingStop;
+     }
+ 
++    // LC-COMBINED: sideinstaller:// seen by a normal guest app inside LC is handed to the
++    // built-in SideInstaller, mirroring what sidestore:// does.
++    if([url.scheme isEqualToString:@"sideinstaller"] && NSUserDefaults.sideInstallerExist) {
++        LCOpenSideInstallerURL(url);
++        return LCControlAppURLHandlingStop;
++    }
++
+     NSString *lcScheme = NSUserDefaults.lcAppUrlScheme;
+     // pass through any url that should not be handled by current lc
+     if(![url.scheme isEqualToString:lcScheme]) {
+@@ -467,7 +508,8 @@
+         }
+         // current bundlename and container folder name matches OR sidestore is running and we are launching builtinSideStore
+         if (([bundleName isEqualToString:NSBundle.mainBundle.bundlePath.lastPathComponent] && [containerId isEqualToString:containerFolderName]) ||
+-            (NSUserDefaults.isSideStore && [bundleName isEqualToString:@"builtinSideStore"])) {
++            (NSUserDefaults.isSideStore && [bundleName isEqualToString:@"builtinSideStore"]) ||
++            (NSUserDefaults.isSideInstaller && [bundleName isEqualToString:@"builtinSideInstaller"])) { // LC-COMBINED
+             if(openUrl) {
+                 if([openUrl hasPrefix:@"file:"]) {
+                     resolveLaunchExtensionFileBookmark();
+@@ -482,6 +524,10 @@
+                 LCShowSwitchAppConfirmation(url, @"SideStore", NO);
+                 return LCControlAppURLHandlingStop;
+             }
++            if([bundleName isEqualToString:@"builtinSideInstaller"]) { // LC-COMBINED
++                LCShowSwitchAppConfirmation(url, @"SideInstaller", NO);
++                return LCControlAppURLHandlingStop;
++            }
+             handleLiveContainerLaunch(bundleName, containerFolderName, url);
+         }
+         
+@@ -612,7 +658,7 @@
+ }
+ 
+ - (void)hook_openURL:(NSURL *)url options:(NSDictionary<NSString *,id> *)options completionHandler:(void (^)(_Bool))completion {
+-    if(NSUserDefaults.isSideStore && ![url.scheme isEqualToString:@"livecontainer"]) {
++    if(NSUserDefaults.isBuiltInApp && ![url.scheme isEqualToString:@"livecontainer"]) {
+         [self hook_openURL:url options:options completionHandler:completion];
+         return;
+     }
+--- a/TweakLoader/utils.h	2026-12-20 09:07:57.653698900 -0500
++++ b/TweakLoader/utils.h	2026-12-20 09:08:32.190407173 -0500
+@@ -18,5 +18,8 @@
+ + (NSString*)lcGuestAppId;
+ + (bool)isSideStore;
+ + (bool)sideStoreExist;
+++ (bool)isSideInstaller;
+++ (bool)sideInstallerExist;
+++ (bool)isBuiltInApp;
+ + (NSString*)lcLaunchURL;
+ @end
+--- a/SideInstaller/ios-app/ContentView.swift	2026-12-20 09:07:57.666200037 -0500
++++ b/SideInstaller/ios-app/ContentView.swift	2026-12-20 09:10:05.387375663 -0500
+@@ -1397,7 +1397,15 @@
+ extension View {
+     /// The gear button that opens Settings, shared by every screen.
+     func settingsToolbarItem(isPresented: Binding<Bool>) -> some ToolbarContent {
+-        ToolbarItem(placement: .topBarTrailing) {
++        // LC-COMBINED: inside LiveContainer the same toolbar also carries the one button back to it.
++        ToolbarItemGroup(placement: .topBarTrailing) {
++            if LiveContainerHost.isActive {
++                Button { LiveContainerHost.returnToLiveContainer() } label: {
++                    Image(systemName: "arrow.uturn.backward.square")
++                }
++                .tint(.primary)
++                .accessibilityLabel("LiveContainer")
++            }
+             Button { isPresented.wrappedValue = true } label: {
+                 Image(systemName: "gearshape")
+             }
+--- a/SideInstaller/ios-app/InstallActivity.swift	2026-12-20 09:07:57.666564224 -0500
++++ b/SideInstaller/ios-app/InstallActivity.swift	2026-12-20 09:10:05.386910436 -0500
+@@ -404,7 +404,9 @@
+ 
+     /// The identifiers Info.plist lets the app submit.
+     private static let permittedTaskIDs: [String] =
+-        Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
++        // LC-COMBINED: iOS checks the host's Info.plist, which inside LiveContainer is LiveContainer's.
++        (LiveContainerHost.bundle ?? Bundle.main)
++            .object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+ 
+     /// Submits the run as a background task; false when it can't be. iOS may
+     /// still turn it down afterwards (`taskRefused`).
+@@ -414,7 +416,7 @@
+         // iOS takes only identifiers under the app's own bundle ID, and those
+         // Info.plist allows. A build signed under another bundle ID has the
+         // original one in its Info.plist, and gets the Live Activity.
+-        guard let bundleID = Bundle.main.bundleIdentifier,
++        guard let bundleID = (LiveContainerHost.bundle ?? Bundle.main).bundleIdentifier,
+               Self.permittedTaskIDs.contains("\(bundleID).install.*") else {
+             engine.log("Background task: Info.plist doesn't allow one under this bundle ID — showing a Live Activity instead.")
+             return false
+--- a/SideInstaller/ios-app/PairingLiveActivity.swift	2026-12-20 09:07:57.667137327 -0500
++++ b/SideInstaller/ios-app/PairingLiveActivity.swift	2026-12-20 09:10:05.386051796 -0500
+@@ -21,6 +21,8 @@
+     /// FrizzleM/SideInstaller-Signed), and an activity started then would be
+     /// an empty box. `PairingNotification` stands in there.
+     nonisolated static let hasExtension: Bool = {
++        // LC-COMBINED: inside LiveContainer the extension has to sit in LiveContainer's PlugIns.
++        if LiveContainerHost.isActive { return LiveContainerHost.hasLiveActivityExtension }
+         guard let plugIns = Bundle.main.builtInPlugInsURL,
+               let contents = try? FileManager.default.contentsOfDirectory(
+                 at: plugIns, includingPropertiesForKeys: nil) else { return false }

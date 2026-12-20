@@ -1,0 +1,35 @@
+name: Build LiveContainer + SideInstaller IPA
+
+# Manual only. The IPA is unsigned and built for your own use: SideInstaller's license forbids
+# redistributing builds (see SideInstaller/LICENSE.md and INTEGRATION.md). Do not publish the artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      xcode_version:
+        description: "Xcode version for maxim-lobanov/setup-xcode (SideInstaller needs the iOS 27.1 SDK or later)"
+        default: "latest-stable"
+        required: true
+      min_ios_sdk:
+        description: "MIN_IOS_SDK passed to SideInstaller's build (lower it only if you accept the iPhone Duo caveat)"
+        default: "27.1"
+        required: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ inputs.xcode_version }}
+      - name: Build, integrate, verify
+        env:
+          INSTALL_DEPS: "1"
+          MIN_IOS_SDK: ${{ inputs.min_ios_sdk }}
+        run: bash scripts/build-combined-ipa.sh
+      - name: Keep the IPA (private artifact, 7 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer+SideInstaller.ipa
+          path: build/LiveContainer+SideInstaller.ipa
+          retention-days: 7
