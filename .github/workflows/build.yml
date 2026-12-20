@@ -1,0 +1,20 @@
+
+name: Inspect iOS Projects
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Inspect uploaded ZIP
+        run: |
+          unzip -l LiveContainer-SideInstaller.zip
