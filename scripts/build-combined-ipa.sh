@@ -84,7 +84,10 @@ echo "    $(cargo --version), $(xcodegen --version 2>/dev/null | head -1)"
 fetch_submodule() { # dir url ref
   local dir="$ROOT/$1" url="$2" ref="$3"
   if [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then return 0; fi
-  if [ -d "$ROOT/.git" ]; then
+  # Only a real submodule entry (mode 160000) can be initialised; a repo made from the source zip has none.
+  local entry=""
+  [ ! -d "$ROOT/.git" ] || entry="$(git -C "$ROOT" ls-files -s -- "$1")"
+  if [ "${entry:0:6}" = 160000 ]; then
     git -C "$ROOT" submodule update --init --recursive -- "$1"
     return 0
   fi
