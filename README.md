@@ -16,6 +16,16 @@ I found SideStore very buggy. SideInstaller is updated often and has a lot more 
 
 Details, the list of changed files and what does and does not work are in [INTEGRATION.md](INTEGRATION.md). Changes to upstream files are marked `LC-COMBINED` and listed in `docs/changes-to-existing-files.diff`.
 
+## Build it yourself
+
+You need a GitHub account and no Mac. Source releases do not include an IPA, on purpose (see the notice below).
+
+1. Create a new **private** repository and push this source to it (do not fork it into a public fork).
+2. Open its **Actions** tab, pick **Build LiveContainer + SideInstaller IPA** and press **Run workflow**. It runs on GitHub's `xcode-27` macOS runner and takes roughly 10 minutes.
+3. Download the `LiveContainer+SideInstaller.ipa` artifact from the finished run, unzip it once, and install it with your own Apple ID (Sideloadly works from Windows). Keep the app extensions when signing.
+
+On a Mac you can instead run `INSTALL_DEPS=1 scripts/build-combined-ipa.sh`. The build ends with `scripts/verify-combined-ipa.sh`, which fails if any SideStore app or framework is present.
+
 ## Credits and licenses
 
 - **LiveContainer** by khanhduytran0 and contributors (including hugeBlack), https://github.com/LiveContainer/LiveContainer, AGPL-3.0 (see `LICENSE`).
@@ -25,7 +35,7 @@ Details, the list of changed files and what does and does not work are in [INTEG
 All credit for the apps themselves belongs to their authors. My part is the integration, the build scripts and the welcome screen.
 
 > [!IMPORTANT]
-> SideInstaller's license allows sharing its source, but forbids redistributing, repackaging or re-signing built IPAs without the author's written permission. Build the IPA yourself from this source for personal use, and do not upload or share the built IPA.
+> SideInstaller's license allows sharing its source, but forbids redistributing, repackaging or re-signing built IPAs without the author's written permission. That is why no IPA is published here. Build your own from this source for personal use, and do not upload or share the built IPA.
 
 ---
 

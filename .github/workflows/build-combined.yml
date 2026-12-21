@@ -20,7 +20,12 @@ jobs:
           INSTALL_DEPS: "1"
           MIN_IOS_SDK: ${{ inputs.min_ios_sdk }}
         run: bash scripts/build-combined-ipa.sh
-      - name: Keep the IPA (private artifact, 7 days)
+      - name: Public repository, so the IPA is not uploaded
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::warning::This repository is public, so the built IPA is not uploaded. SideInstaller's license forbids redistributing built IPAs. Build from a PRIVATE copy of this source for personal use."
+      - name: Keep the IPA (private repositories only, 7 days)
+        if: ${{ github.event.repository.private }}
         uses: actions/upload-artifact@v4
         with:
           name: LiveContainer+SideInstaller.ipa
