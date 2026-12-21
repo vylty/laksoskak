@@ -38,9 +38,10 @@ MIN_IOS_SDK="${MIN_IOS_SDK:-27.1}"
 # HEAD of github.com/LiveContainer/dylibify when this script was written (2026-06-12).
 DYLIBIFY_REF="${DYLIBIFY_REF:-5daf713df9fb07724510490c88aa8e00061be14a}"
 LITEHOOK_REF="${LITEHOOK_REF:-}"
-# OpenSSL 4.x made ASN1_STRING opaque and returns const X509_NAME*, which LiveContainer's ZSign does not build
-# against (seen in CI). 3.6.5000 is the newest 3.x tag.
-OPENSSL_REF="${OPENSSL_REF:-3.6.5000}"
+# Two constraints, both seen in CI: OpenSSL 4.x makes ASN1_STRING opaque, which LiveContainer's ZSign does not
+# build against; and LiveContainer's Xcode project only accepts an OpenSSL.xcframework signed by team 67RAULRX93,
+# which 3.6.x is not (signed by C88F57F4TJ). 3.3.3001 (April 2025) satisfies both.
+OPENSSL_REF="${OPENSSL_REF:-3.3.3001}"
 INSTALL_DEPS="${INSTALL_DEPS:-0}"
 XCODEBUILD_EXTRA="${XCODEBUILD_EXTRA:-}"
 FINAL_IPA="$OUT/LiveContainer+SideInstaller.ipa"
