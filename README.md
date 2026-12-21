@@ -1,3 +1,36 @@
+# LiveContainer + SideInstaller
+
+**A combined build by Vyltex ([Vylty Labs on Telegram](https://t.me/VyltyLabs)).** One app: LiveContainer is the host, and SideInstaller is built in and opens from a button in the top bar. There is no SideStore in it.
+
+## Why I made it
+
+I found SideStore very buggy. SideInstaller is updated often and has a lot more features, so I wanted it inside LiveContainer instead of SideStore. LiveContainer already had a mechanism for running SideStore as a built-in app, and I reused that design for SideInstaller rather than inventing a new one. Those are my own reasons and experience, not a claim about anyone else's project.
+
+## How it works
+
+- SideInstaller's executable is converted to a dylib with [dylibify](https://github.com/LiveContainer/dylibify) and placed in `Frameworks/SideInstallerApp.framework`. LiveContainer relaunches itself into it as a built-in app, the same way upstream does for SideStore.
+- A toolbar button in LiveContainer opens SideInstaller, and a button inside SideInstaller returns to LiveContainer.
+- SideInstaller's Live Activity extension is placed in LiveContainer's `PlugIns`, and the `sideinstaller://` URL scheme is registered in LiveContainer's Info.plist so callbacks reach it.
+- A one-time welcome screen explains this on first launch, and Settings links to the Telegram channel.
+- The build is reproducible on a GitHub Actions macOS runner: `scripts/build-combined-ipa.sh`, with `scripts/verify-combined-ipa.sh` checking that no SideStore app or frameworks are in the IPA.
+
+Details, the list of changed files and what does and does not work are in [INTEGRATION.md](INTEGRATION.md). Changes to upstream files are marked `LC-COMBINED` and listed in `docs/changes-to-existing-files.diff`.
+
+## Credits and licenses
+
+- **LiveContainer** by khanhduytran0 and contributors (including hugeBlack), https://github.com/LiveContainer/LiveContainer, AGPL-3.0 (see `LICENSE`).
+- **SideInstaller by FrizzleM**, https://github.com/FrizzleM/SideInstaller, under its own license (`SideInstaller/LICENSE.md`).
+- **dylibify** and **litehook** are used as build and runtime dependencies under their own licenses.
+
+All credit for the apps themselves belongs to their authors. My part is the integration, the build scripts and the welcome screen.
+
+> [!IMPORTANT]
+> SideInstaller's license allows sharing its source, but forbids redistributing, repackaging or re-signing built IPAs without the author's written permission. Build the IPA yourself from this source for personal use, and do not upload or share the built IPA.
+
+---
+
+The original LiveContainer README follows.
+
 <div align="center">
    <img width="217" height="217" src="./screenshots/livecontainer_icon.png" alt="Logo">
 </div>

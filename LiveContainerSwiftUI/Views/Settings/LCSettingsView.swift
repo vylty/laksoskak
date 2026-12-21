@@ -278,6 +278,24 @@ struct LCSettingsView: View {
                     }
                 }
                 
+                // LC-COMBINED: Vylty Labs, and credit for the bundled SideInstaller
+                Section {
+                    HStack {
+                        Image(systemName: "paperplane.fill")
+                        Button("Vylty Labs on Telegram") {
+                            UIApplication.shared.open(LCWelcome.telegramURL)
+                        }
+                    }
+                    HStack {
+                        Image("GitHub")
+                        Button("SideInstaller by FrizzleM") {
+                            UIApplication.shared.open(URL(string: "https://github.com/FrizzleM/SideInstaller")!)
+                        }
+                    }
+                } header: {
+                    Text("LiveContainer + SideInstaller, by Vyltex")
+                }
+
                 Section {
                     HStack {
                         Image("GitHub")

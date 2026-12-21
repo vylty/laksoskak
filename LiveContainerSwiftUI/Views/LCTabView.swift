@@ -17,6 +17,8 @@ struct LCTabView: View {
     @State var errorInfo = ""
     
     @State var previousSelectedTab : LCTabIdentifier = .apps
+    // LC-COMBINED: one-time welcome screen
+    @State var showWelcome = LCWelcome.shouldShow
     
     @EnvironmentObject var sharedModel : SharedModel
     @EnvironmentObject var sceneDelegate: SceneDelegate
@@ -101,6 +103,13 @@ struct LCTabView: View {
         }
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)
+        // LC-COMBINED: shown only once, then never again
+        .sheet(isPresented: $showWelcome) {
+            LCWelcomeView {
+                LCWelcome.markShown()
+                showWelcome = false
+            }
+        }
         .alert("lc.common.error".loc, isPresented: $errorShow){
             Button("lc.common.ok".loc, action: {
             })
