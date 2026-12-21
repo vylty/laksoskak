@@ -3,9 +3,16 @@
 One IPA: **LiveContainer 3.8.0 is the host app, SideInstaller 2.5.0 is built in**, reachable with one
 button, and **no SideStore app** is included.
 
-> **Status: NOT compiled, NOT tested on a device.** This was prepared on a Linux machine with no
-> Xcode and no iOS SDK. Everything below marked "expected" is derived from reading the source, not
-> from running it. See "What was and was not verified".
+> **Status: compiled and packaged on a GitHub Actions `xcode-27` runner (Xcode 27.1); NOT tested on a
+> device.** Run 50702559819 built SideInstaller and LiveContainer, assembled the IPA (about 17 MB)
+> and `scripts/verify-combined-ipa.sh` passed, including the no-SideStore checks. That is a build and
+> static-structure result only. Whether the dylibified SideInstaller actually launches inside
+> LiveContainer, and whether pairing and installs work, is unverified until someone installs it on an
+> iPhone. Items marked "expected" below still come from reading the source.
+>
+> Build pins that were needed: `xcode-27` runner (SideInstaller uses iOS 27 APIs), and
+> `OPENSSL_REF=3.3.3001` (LiveContainer's ZSign does not compile against OpenSSL 4.x, and later 3.x tags are
+> signed by a different team than the one LiveContainer's project expects). litehook is not pinned.
 
 Attribution: LiveContainer (AGPL-3.0, see `LICENSE`). **SideInstaller by FrizzleM**,
 https://github.com/FrizzleM/SideInstaller, included unmodified except for the marked changes in
