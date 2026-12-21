@@ -22,7 +22,7 @@
 #   OUT                 output folder                              (default: ./build)
 #   MIN_IOS_SDK         oldest iOS SDK SideInstaller's script accepts (default: 27.1)
 #   DYLIBIFY_REF        dylibify commit to build                    (default: pinned below)
-#   LITEHOOK_REF / OPENSSL_REF   commits for LiveContainer's submodules when the tree is not a
+#   LITEHOOK_REF / OPENSSL_REF   commits or tags for LiveContainer's submodules when the tree is not a
 #                       git checkout (the zip has no .git). Empty = the repo's default branch;
 #                       the resolved commits are printed so you can pin them.
 #   INSTALL_DEPS        1 = brew install / rustup missing tools    (default: 0, only check)
@@ -38,7 +38,9 @@ MIN_IOS_SDK="${MIN_IOS_SDK:-27.1}"
 # HEAD of github.com/LiveContainer/dylibify when this script was written (2026-06-12).
 DYLIBIFY_REF="${DYLIBIFY_REF:-5daf713df9fb07724510490c88aa8e00061be14a}"
 LITEHOOK_REF="${LITEHOOK_REF:-}"
-OPENSSL_REF="${OPENSSL_REF:-}"
+# OpenSSL 4.x made ASN1_STRING opaque and returns const X509_NAME*, which LiveContainer's ZSign does not build
+# against (seen in CI). 3.6.5000 is the newest 3.x tag.
+OPENSSL_REF="${OPENSSL_REF:-3.6.5000}"
 INSTALL_DEPS="${INSTALL_DEPS:-0}"
 XCODEBUILD_EXTRA="${XCODEBUILD_EXTRA:-}"
 FINAL_IPA="$OUT/LiveContainer+SideInstaller.ipa"
