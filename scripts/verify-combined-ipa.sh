@@ -47,7 +47,8 @@ if grep -iE '(^|/)(SideStore\.app|SideStoreApp\.framework|SideStore\.framework|S
 else
   ok "no SideStore.app / SideStore.framework / SideStoreApp.framework / SideStore executable"
 fi
-if grep -iE 'AltWidgetExtension|LiveWidgetExtension|Metadata\.appintents|Intents\.intentdefinition|ViewApp\.intentdefinition' "$WORK/listing.txt" >"$WORK/ss2.txt"; then
+# Metadata.appintents and ViewApp.intentdefinition are LiveContainer's / SideInstaller's own App Intents, so they are not flagged.
+if grep -iE 'AltWidgetExtension|LiveWidgetExtension|SideStore[A-Za-z]*\.appex|SideStore[A-Za-z]*\.intentdefinition' "$WORK/listing.txt" >"$WORK/ss2.txt"; then
   bad "SideStore widget / intent files in the IPA:"; sed 's/^/        /' "$WORK/ss2.txt" >&2
 else
   ok "no SideStore widget extension or intent definitions"
