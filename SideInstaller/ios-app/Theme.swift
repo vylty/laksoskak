@@ -18,7 +18,7 @@ enum Theme {
     private static let shared: UserDefaults? = {
         let selector = NSSelectorFromString("lcSharedDefaults")
         let defaults = UserDefaults.self as AnyObject
-        guard LiveContainerHost.isActive, defaults.responds(to: selector),
+        guard LiveContainerHost.isActive, defaults.responds(to: selector)
         else { return nil }
         return defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
     }()
