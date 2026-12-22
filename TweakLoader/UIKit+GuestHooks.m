@@ -830,6 +830,19 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
 
 @implementation LCReturnCorners
 
+// iOS usually reports status bar taps to the app as an action, not as a touch.
++ (void)statusBarTappedAtX:(CGFloat)x {
+    static CFTimeInterval lastTime;
+    static int lastSide;
+    CGFloat screenWidth = UIScreen.mainScreen.bounds.size.width;
+    int side = x < screenWidth * 0.35 ? -1 : (x > screenWidth * 0.65 ? 1 : 0);
+    CFTimeInterval now = CACurrentMediaTime();
+    BOOL isDouble = side != 0 && side == lastSide && now - lastTime < 0.6;
+    lastSide = side;
+    lastTime = isDouble ? 0 : now;
+    if (isDouble) [self returnToLiveContainer];
+}
+
 static UIWindow *leftCorner, *rightCorner;
 
 + (void)install {
@@ -884,10 +897,26 @@ static UIWindow *leftCorner, *rightCorner;
 
 @end
 
+@interface UIStatusBarManager (LCReturnCorners)
+- (void)handleTapAction:(id)action;
+@end
+
+@implementation UIStatusBarManager (LCReturnCorners)
+- (void)hook_handleTapAction:(id)action {
+    if ([action respondsToSelector:NSSelectorFromString(@"xPosition")]) {
+        [LCReturnCorners statusBarTappedAtX:[[action valueForKey:@"xPosition"] doubleValue]];
+    }
+    [self hook_handleTapAction:action]; // keeps tap-to-scroll-to-top
+}
+@end
+
 __attribute__((constructor))
 static void LCReturnCornersInit(void) {
     // Only for an app running full screen; multitask windows have their own controls.
     if (!NSUserDefaults.lcGuestAppId || NSUserDefaults.isLiveProcess) return;
+    if ([UIStatusBarManager instancesRespondToSelector:@selector(handleTapAction:)]) {
+        swizzle(UIStatusBarManager.class, @selector(handleTapAction:), @selector(hook_handleTapAction:));
+    }
     [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
     for (NSNotificationName name in @[UISceneDidActivateNotification, UIDeviceOrientationDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
