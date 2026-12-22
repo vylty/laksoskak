@@ -15,14 +15,15 @@ enum Theme {
     private enum Role { case page, card, raised, ice, muted, navy, blue, accent }
 
     /// Read once: switching to SideInstaller relaunches the process.
-    private static let picked: String = {
+    private static let shared: UserDefaults? = {
         let selector = NSSelectorFromString("lcSharedDefaults")
         let defaults = UserDefaults.self as AnyObject
         guard LiveContainerHost.isActive, defaults.responds(to: selector),
-              let shared = defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
-        else { return "" }
-        return shared.string(forKey: "LCThemeColor") ?? ""
+        else { return nil }
+        return defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
     }()
+
+    private static let picked = shared?.string(forKey: "LCThemeColor") ?? ""
 
     /// Accent and fill per theme; keep in step with LiveContainer's LCTheme.
     private static let palettes: [String: (accent: (Int, Int, Int), fill: (Int, Int, Int))] = [
@@ -45,9 +46,9 @@ enum Theme {
             Color(red: r / 255, green: g / 255, blue: b / 255)
         }
         var chosen = palettes[picked]
+        // No saved color yet means LiveContainer is showing its default custom color.
         if picked == "custom",
-           let shared = UserDefaults.standard.perform(NSSelectorFromString("lcSharedDefaults"))?.takeUnretainedValue() as? UserDefaults,
-           let v = UInt32(shared.string(forKey: "LCThemeCustomColor") ?? "", radix: 16) {
+           let v = UInt32(shared?.string(forKey: "LCThemeCustomColor") ?? "8E5BFF", radix: 16) {
             let c = (Int((v >> 16) & 255), Int((v >> 8) & 255), Int(v & 255))
             chosen = (c, (c.0 * 3 / 5, c.1 * 3 / 5, c.2 * 3 / 5))
         }
