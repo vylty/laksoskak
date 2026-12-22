@@ -830,62 +830,34 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
 
 @implementation LCReturnCorners
 
-// iOS usually reports status bar taps to the app as an action, not as a touch.
-+ (void)statusBarTappedAtX:(CGFloat)x {
+// A tap reaches us either as a touch (sendEvent:) or, in the status bar, as an action.
++ (void)tappedAtX:(CGFloat)x screenWidth:(CGFloat)screenWidth fromStatusBar:(BOOL)fromStatusBar {
     static CFTimeInterval lastTime;
     static int lastSide;
-    CGFloat screenWidth = UIScreen.mainScreen.bounds.size.width;
-    int side = x < screenWidth * 0.35 ? -1 : (x > screenWidth * 0.65 ? 1 : 0);
+    static BOOL lastFromStatusBar;
+    CGFloat width = MIN(110, screenWidth * 0.28);
+    int side = x < width ? -1 : (x > screenWidth - width ? 1 : 0);
     CFTimeInterval now = CACurrentMediaTime();
+    // The same physical tap can arrive both ways; count it once.
+    if (fromStatusBar != lastFromStatusBar && side == lastSide && now - lastTime < 0.15) return;
     BOOL isDouble = side != 0 && side == lastSide && now - lastTime < 0.6;
     lastSide = side;
+    lastFromStatusBar = fromStatusBar;
     lastTime = isDouble ? 0 : now;
     if (isDouble) [self returnToLiveContainer];
 }
 
-static UIWindow *leftCorner, *rightCorner;
-
-+ (void)install {
-    UIWindowScene *scene = nil;
-    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-        if ([s isKindOfClass:UIWindowScene.class] && s.activationState == UISceneActivationStateForegroundActive) {
-            scene = (UIWindowScene *)s;
-            break;
-        }
-    }
-    if (!scene) return;
-
-    CGRect bounds = scene.coordinateSpace.bounds;
-    CGFloat top = 0;
-    for (UIWindow *w in scene.windows) {
-        if (w != leftCorner && w != rightCorner) top = MAX(top, w.safeAreaInsets.top);
-    }
-    top = MAX(top, scene.statusBarManager.statusBarFrame.size.height);
-    // Portrait only, so nothing is covered in landscape games and videos.
-    BOOL hidden = bounds.size.width > bounds.size.height || top < 20;
-    CGFloat width = MIN(110, bounds.size.width * 0.28);
-
-    if (!leftCorner) {
-        leftCorner = [self cornerWindow];
-        rightCorner = [self cornerWindow];
-    }
-    leftCorner.windowScene = scene;
-    rightCorner.windowScene = scene;
-    leftCorner.frame = CGRectMake(0, 0, width, top);
-    rightCorner.frame = CGRectMake(bounds.size.width - width, 0, width, top);
-    leftCorner.hidden = hidden;
-    rightCorner.hidden = hidden;
-}
-
-+ (UIWindow *)cornerWindow {
-    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectZero];
-    window.windowLevel = UIWindowLevelStatusBar + 1;
-    window.backgroundColor = UIColor.clearColor;
-    window.rootViewController = [UIViewController new];
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(returnToLiveContainer)];
-    tap.numberOfTapsRequired = 2;
-    [window addGestureRecognizer:tap];
-    return window;
++ (void)checkTouch:(UITouch *)touch {
+    // UIKit leaves tapCount at 0 for swipes and long presses.
+    if (touch.phase != UITouchPhaseEnded || touch.tapCount == 0 || !touch.window) return;
+    UIWindow *window = touch.window;
+    CGRect screen = window.screen.bounds;
+    // Portrait only, so nothing is triggered in landscape games and videos.
+    if (screen.size.width > screen.size.height) return;
+    CGPoint point = [window convertPoint:[touch locationInView:window] toCoordinateSpace:window.screen.coordinateSpace];
+    CGFloat top = MAX(window.safeAreaInsets.top, window.windowScene.statusBarManager.statusBarFrame.size.height);
+    if (point.y > MAX(top, 44)) return;
+    [self tappedAtX:point.x screenWidth:screen.size.width fromStatusBar:NO];
 }
 
 + (void)returnToLiveContainer {
@@ -904,9 +876,20 @@ static UIWindow *leftCorner, *rightCorner;
 @implementation UIStatusBarManager (LCReturnCorners)
 - (void)hook_handleTapAction:(id)action {
     if ([action respondsToSelector:NSSelectorFromString(@"xPosition")]) {
-        [LCReturnCorners statusBarTappedAtX:[[action valueForKey:@"xPosition"] doubleValue]];
+        CGFloat x = [[action valueForKey:@"xPosition"] doubleValue];
+        [LCReturnCorners tappedAtX:x screenWidth:UIScreen.mainScreen.bounds.size.width fromStatusBar:YES];
     }
     [self hook_handleTapAction:action]; // keeps tap-to-scroll-to-top
+}
+@end
+
+@implementation UIApplication (LCReturnCorners)
+- (void)hook_sendEvent:(UIEvent *)event {
+    [self hook_sendEvent:event]; // the app gets the touch first, nothing is blocked
+    if (event.type != UIEventTypeTouches) return;
+    for (UITouch *touch in event.allTouches) {
+        [LCReturnCorners checkTouch:touch];
+    }
 }
 @end
 
@@ -917,12 +900,5 @@ static void LCReturnCornersInit(void) {
     if ([UIStatusBarManager instancesRespondToSelector:@selector(handleTapAction:)]) {
         swizzle(UIStatusBarManager.class, @selector(handleTapAction:), @selector(hook_handleTapAction:));
     }
-    [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
-    for (NSNotificationName name in @[UISceneDidActivateNotification, UIDeviceOrientationDidChangeNotification]) {
-        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [LCReturnCorners install];
-            });
-        }];
-    }
+    swizzle(UIApplication.class, @selector(sendEvent:), @selector(hook_sendEvent:));
 }
