@@ -3,8 +3,8 @@
 Read NOTES.md, README.md and INTEGRATION.md before working.
 
 ## Two repos
-- "PRIVATE": this repo (to be renamed PRIVATE-sideinstaller-livecontainer). Work and notes live here.
-- "PUBLIC": PUBLIC-SideInstaller-LiveContainer (public). Releases only.
+- "PRIVATE": this repo (`Vyltex/-PRIVATE-SideInstaller-Livecontainer`). Work and notes live here.
+- "PUBLIC": `Vyltex/-PUBLIC-SideInstaller-Livecontainer`. Releases only.
 
 ## Releasing to PUBLIC
 - Publish a cleaned copy of the ready version, never this repo's git history.

@@ -36,6 +36,8 @@ struct LCAppBanner : View {
     @State private var errorInfo = ""
     
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
+    // LC-COMBINED: color theme
+    @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
 
     @State private var mainColor : Color
@@ -66,7 +68,7 @@ struct LCAppBanner : View {
                     .frame(width: 60, height: 60)
 
                 VStack (alignment: .leading, content: {
-                    let color = (dynamicColors ? mainColor : Color("FontColor"))
+                    let color = (dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
                     // note: keep this so the color updates when toggling dark mode
                     let textColor = colorScheme == .dark ? color.readableTextColor() : color.readableTextColor()
                     HStack {
@@ -141,14 +143,14 @@ struct LCAppBanner : View {
             .fixedSize()
             .background(GeometryReader { g in
                 if !model.isSigningInProgress {
-                    Capsule().fill(dynamicColors ? mainColor : Color("FontColor"))
+                    Capsule().fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
                 } else {
                     let w = g.size.width
                     let h = g.size.height
                     Capsule()
-                        .fill(dynamicColors ? mainColor : Color("FontColor")).opacity(0.2)
+                        .fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor"))).opacity(0.2)
                     Circle()
-                        .fill(dynamicColors ? mainColor : Color("FontColor"))
+                        .fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
                         .frame(width: w * 2, height: w * 2)
                         .offset(x: (model.signProgress - 2) * w, y: h/2-w)
                 }
@@ -182,7 +184,7 @@ struct LCAppBanner : View {
         .padding()
         .frame(height: 88)
         .background {
-            RoundedRectangle(cornerSize: CGSize(width:22, height: 22)).fill(dynamicColors ? mainColor.opacity(0.5) : Color("AppBannerBG"))
+            RoundedRectangle(cornerSize: CGSize(width:22, height: 22)).fill(dynamicColors ? mainColor.opacity(0.5) : (theme.color?.opacity(0.25) ?? Color("AppBannerBG")))
                 .onTapGesture(count: 2) {
                     openSettings()
                 }

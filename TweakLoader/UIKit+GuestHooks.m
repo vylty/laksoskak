@@ -822,3 +822,78 @@ static LCControlAppURLHandling LCHandleControlAppURL(NSURL *url, NSString** modi
     }
 }
 @end
+
+#pragma mark - LC-COMBINED: double tap a top corner to return to LiveContainer
+
+@interface LCReturnCorners : NSObject
+@end
+
+@implementation LCReturnCorners
+
+static UIWindow *leftCorner, *rightCorner;
+
++ (void)install {
+    UIWindowScene *scene = nil;
+    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+        if ([s isKindOfClass:UIWindowScene.class] && s.activationState == UISceneActivationStateForegroundActive) {
+            scene = (UIWindowScene *)s;
+            break;
+        }
+    }
+    if (!scene) return;
+
+    CGRect bounds = scene.coordinateSpace.bounds;
+    CGFloat top = 0;
+    for (UIWindow *w in scene.windows) {
+        if (w != leftCorner && w != rightCorner) top = MAX(top, w.safeAreaInsets.top);
+    }
+    top = MAX(top, scene.statusBarManager.statusBarFrame.size.height);
+    // Portrait only, so nothing is covered in landscape games and videos.
+    BOOL hidden = bounds.size.width > bounds.size.height || top < 20;
+    CGFloat width = MIN(110, bounds.size.width * 0.28);
+
+    if (!leftCorner) {
+        leftCorner = [self cornerWindow];
+        rightCorner = [self cornerWindow];
+    }
+    leftCorner.windowScene = scene;
+    rightCorner.windowScene = scene;
+    leftCorner.frame = CGRectMake(0, 0, width, top);
+    rightCorner.frame = CGRectMake(bounds.size.width - width, 0, width, top);
+    leftCorner.hidden = hidden;
+    rightCorner.hidden = hidden;
+}
+
++ (UIWindow *)cornerWindow {
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectZero];
+    window.windowLevel = UIWindowLevelStatusBar + 1;
+    window.backgroundColor = UIColor.clearColor;
+    window.rootViewController = [UIViewController new];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(returnToLiveContainer)];
+    tap.numberOfTapsRequired = 2;
+    [window addGestureRecognizer:tap];
+    return window;
+}
+
++ (void)returnToLiveContainer {
+    [NSUserDefaults.lcUserDefaults setBool:NO forKey:@"LCOpenSideStore"];
+    [NSUserDefaults.lcUserDefaults setBool:NO forKey:@"LCOpenSideInstaller"];
+    NSURL *url = [NSURL URLWithString:@"livecontainer://livecontainer-launch?bundle-name=ui"];
+    [NSClassFromString(@"LCSharedUtils") launchToGuestAppWithURL:url];
+}
+
+@end
+
+__attribute__((constructor))
+static void LCReturnCornersInit(void) {
+    // Only for an app running full screen; multitask windows have their own controls.
+    if (!NSUserDefaults.lcGuestAppId || NSUserDefaults.isLiveProcess) return;
+    [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
+    for (NSNotificationName name in @[UISceneDidActivateNotification, UIDeviceOrientationDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [LCReturnCorners install];
+            });
+        }];
+    }
+}

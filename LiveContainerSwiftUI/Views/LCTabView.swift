@@ -19,6 +19,8 @@ struct LCTabView: View {
     @State var previousSelectedTab : LCTabIdentifier = .apps
     // LC-COMBINED: one-time welcome screen
     @State var showWelcome = LCWelcome.shouldShow
+    // LC-COMBINED: color theme
+    @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     
     @EnvironmentObject var sharedModel : SharedModel
     @EnvironmentObject var sceneDelegate: SceneDelegate
@@ -101,6 +103,7 @@ struct LCTabView: View {
                 }
             }
         }
+        .tint(theme.color) // LC-COMBINED
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)
         // LC-COMBINED: shown only once, then never again

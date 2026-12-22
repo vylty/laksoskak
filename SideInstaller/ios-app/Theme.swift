@@ -10,37 +10,94 @@ import SwiftUI
 /// for what's drawn on the dark (progress, links, the selection). Depth comes
 /// from a step between surfaces and a hairline edge.
 enum Theme {
+    // MARK: LC-COMBINED: color theme picked in LiveContainer's Settings
+
+    private enum Role { case page, card, raised, ice, muted, navy, blue, accent }
+
+    /// Read once: switching to SideInstaller relaunches the process.
+    private static let picked: String = {
+        let selector = NSSelectorFromString("lcSharedDefaults")
+        let defaults = UserDefaults.self as AnyObject
+        guard LiveContainerHost.isActive, defaults.responds(to: selector),
+              let shared = defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
+        else { return "" }
+        return shared.string(forKey: "LCThemeColor") ?? ""
+    }()
+
+    /// Accent and fill per theme; keep in step with LiveContainer's LCTheme.
+    private static let palettes: [String: (accent: (Int, Int, Int), fill: (Int, Int, Int))] = [
+        "green": ((74, 208, 110), (30, 130, 62)),
+        "darkGreen": ((62, 160, 108), (18, 92, 60)),
+        "yellow": ((250, 204, 21), (150, 112, 0)),
+        "orange": ((255, 149, 44), (184, 92, 0)),
+        "red": ((255, 90, 95), (192, 40, 48)),
+        "pink": ((255, 105, 180), (190, 45, 120)),
+        "purple": ((178, 128, 255), (112, 62, 200)),
+        "indigo": ((135, 140, 255), (70, 72, 196)),
+        "blue": ((96, 167, 253), (38, 105, 237)),
+        "cyan": ((40, 212, 232), (0, 122, 142)),
+        "teal": ((45, 212, 191), (13, 118, 108)),
+        "black": ((225, 225, 230), (72, 72, 78)),
+    ]
+
+    private static func themed(_ role: Role, _ original: (Int, Int, Int)) -> Color {
+        func color(_ r: Double, _ g: Double, _ b: Double) -> Color {
+            Color(red: r / 255, green: g / 255, blue: b / 255)
+        }
+        guard let palette = palettes[picked] else {
+            return color(Double(original.0), Double(original.1), Double(original.2))
+        }
+        let a = (Double(palette.accent.0), Double(palette.accent.1), Double(palette.accent.2))
+        let f = (Double(palette.fill.0), Double(palette.fill.1), Double(palette.fill.2))
+        let black = picked == "black"
+        /// A dark surface carrying a little of the theme's color.
+        func surface(_ base: Double, _ amount: Double) -> Color {
+            let k = black ? 0 : amount
+            return color(base + f.0 * k, base + f.1 * k, base + f.2 * k)
+        }
+        switch role {
+        case .page: return surface(black ? 0 : 4, 0.05)
+        case .card: return surface(black ? 14 : 10, 0.09)
+        case .raised: return surface(black ? 24 : 16, 0.12)
+        case .navy: return black ? color(30, 30, 34) : color(f.0 * 0.6, f.1 * 0.6, f.2 * 0.6)
+        case .blue: return color(f.0, f.1, f.2)
+        case .accent: return color(a.0, a.1, a.2)
+        case .ice: return color(a.0 * 0.4 + 153, a.1 * 0.4 + 153, a.2 * 0.4 + 153)
+        case .muted: return color(a.0 * 0.15 + 119, a.1 * 0.15 + 119, a.2 * 0.15 + 119)
+        }
+    }
+
     // MARK: Ramp
 
     /// The page behind everything: a navy so deep it reads as black until a
     /// card sits on it.
-    static let page = Color(red: 5 / 255, green: 11 / 255, blue: 24 / 255)
+    static let page = themed(.page, (5, 11, 24))
     /// A card on the page.
-    static let card = Color(red: 13 / 255, green: 21 / 255, blue: 36 / 255)
+    static let card = themed(.card, (13, 21, 36))
     /// One step above a card: popups, which float over the dimmed app.
-    static let raised = Color(red: 20 / 255, green: 30 / 255, blue: 49 / 255)
+    static let raised = themed(.raised, (20, 30, 49))
     /// The pale blue that controls and edges are drawn in, faintly, so they
     /// stay in the ramp's hue instead of greying it.
-    static let ice = Color(red: 185 / 255, green: 211 / 255, blue: 249 / 255)
+    static let ice = themed(.ice, (185, 211, 249))
     /// A control's fill, a step up from whatever it sits on.
     static let control = ice.opacity(0.07)
     /// The edge of a card or control.
     static let hairline = ice.opacity(0.1)
     /// Captions, meta and quiet icons: a slate blue, at least 4.5:1 on a
     /// popup and more on a card.
-    static let muted = Color(red: 127 / 255, green: 141 / 255, blue: 165 / 255)
+    static let muted = themed(.muted, (127, 141, 165))
 
     // MARK: Colour
 
     /// The deep blue of the logo art's patterns, and of the wash at the top
     /// of every page.
-    static let navy = Color(red: 9 / 255, green: 50 / 255, blue: 143 / 255)
+    static let navy = themed(.navy, (9, 50, 143))
     /// The filled blue: the main button and a ticked box. White on it reads
     /// at 4.8:1.
-    static let blue = Color(red: 38 / 255, green: 105 / 255, blue: 237 / 255)
+    static let blue = themed(.blue, (38, 105, 237))
     /// The light blue drawn on the dark: progress, the selection, links and
     /// a card's label icon. At least 6:1 on every surface above.
-    static let accent = Color(red: 96 / 255, green: 167 / 255, blue: 253 / 255)
+    static let accent = themed(.accent, (96, 167, 253))
     /// Done, connected, granted.
     static let positive = Color(red: 76 / 255, green: 195 / 255, blue: 138 / 255)
     /// Something needs the user, or will soon.
