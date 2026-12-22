@@ -196,8 +196,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                 }
                                 .animation(.easeInOut, value: sharedModel.isHiddenAppUnlocked)
                                 .onTapGesture {
-                            }
-                                Task { await authenticateUser() }
+                                    Task { await authenticateUser() }
+                                }
                             }
                         }
                         .padding()
