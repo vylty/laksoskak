@@ -267,6 +267,86 @@ static void *getAppEntryPoint(void *handle) {
     return (void *)header + entryoff;
 }
 
+#pragma mark - LC-COMBINED: double tap a top corner to return to LiveContainer
+// Lives here, not in TweakLoader, so it also works with "Don't Load TweakLoader" on.
+
+@interface LCReturnCorners : NSObject
+@end
+
+@implementation LCReturnCorners
+
+// A tap reaches us either as a touch (sendEvent:) or, in the status bar, as an action.
++ (void)tappedAtX:(CGFloat)x screenWidth:(CGFloat)screenWidth fromStatusBar:(BOOL)fromStatusBar {
+    static CFTimeInterval lastTime;
+    static int lastSide;
+    static BOOL lastFromStatusBar;
+    CGFloat width = MIN(110, screenWidth * 0.28);
+    int side = x < width ? -1 : (x > screenWidth - width ? 1 : 0);
+    CFTimeInterval now = CACurrentMediaTime();
+    // The same physical tap can arrive both ways; count it once.
+    if (fromStatusBar != lastFromStatusBar && side == lastSide && now - lastTime < 0.15) return;
+    BOOL isDouble = side != 0 && side == lastSide && now - lastTime < 0.6;
+    lastSide = side;
+    lastFromStatusBar = fromStatusBar;
+    lastTime = isDouble ? 0 : now;
+    if (isDouble) [self returnToLiveContainer];
+}
+
++ (void)checkTouch:(UITouch *)touch {
+    // UIKit leaves tapCount at 0 for swipes and long presses.
+    if (touch.phase != UITouchPhaseEnded || touch.tapCount == 0 || !touch.window) return;
+    UIWindow *window = touch.window;
+    CGRect screen = window.screen.bounds;
+    // Portrait only, so nothing is triggered in landscape games and videos.
+    if (screen.size.width > screen.size.height) return;
+    CGPoint point = [window convertPoint:[touch locationInView:window] toCoordinateSpace:window.screen.coordinateSpace];
+    CGFloat top = MAX(window.safeAreaInsets.top, window.windowScene.statusBarManager.statusBarFrame.size.height);
+    if (point.y > MAX(top, 44)) return;
+    [self tappedAtX:point.x screenWidth:screen.size.width fromStatusBar:NO];
+}
+
++ (void)returnToLiveContainer {
+    [lcUserDefaults setBool:NO forKey:@"LCOpenSideStore"];
+    [lcUserDefaults setBool:NO forKey:@"LCOpenSideInstaller"];
+    NSURL *url = [NSURL URLWithString:@"livecontainer://livecontainer-launch?bundle-name=ui"];
+    [LCSharedUtils launchToGuestAppWithURL:url];
+}
+
+@end
+
+@interface UIStatusBarManager (LCReturnCorners)
+- (void)handleTapAction:(id)action;
+@end
+
+@implementation UIStatusBarManager (LCReturnCorners)
+- (void)hook_handleTapAction:(id)action {
+    if ([action respondsToSelector:NSSelectorFromString(@"xPosition")]) {
+        CGFloat x = [[action valueForKey:@"xPosition"] doubleValue];
+        [LCReturnCorners tappedAtX:x screenWidth:UIScreen.mainScreen.bounds.size.width fromStatusBar:YES];
+    }
+    [self hook_handleTapAction:action]; // keeps tap-to-scroll-to-top
+}
+@end
+
+@implementation UIApplication (LCReturnCorners)
+- (void)hook_sendEvent:(UIEvent *)event {
+    [self hook_sendEvent:event]; // the app gets the touch first, nothing is blocked
+    if (event.type != UIEventTypeTouches) return;
+    for (UITouch *touch in event.allTouches) {
+        [LCReturnCorners checkTouch:touch];
+    }
+}
+@end
+
+static void LCReturnCornersInit(void) {
+    // Only for an app running full screen; multitask windows have their own controls.
+    if (isLiveProcess) return;
+    if ([UIStatusBarManager instancesRespondToSelector:@selector(handleTapAction:)]) {
+        swizzle(UIStatusBarManager.class, @selector(handleTapAction:), @selector(hook_handleTapAction:));
+    }
+    swizzle(UIApplication.class, @selector(sendEvent:), @selector(hook_sendEvent:));
+}
+
 static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContainer, int argc, char *argv[]) {
     NSString *appError = nil;
     if([[lcUserDefaults objectForKey:@"LCWaitForDebugger"] boolValue]) {
@@ -662,6 +742,8 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         *path = oldPath;
         return appError;
     }
+
+    LCReturnCornersInit(); // LC-COMBINED
 
     // Go!
     NSLog(@"[LCBootstrap] jumping to main %p", appMain);

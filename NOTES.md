@@ -31,6 +31,13 @@ One iOS app: LiveContainer 3.8.0 is the host, SideInstaller 2.5.0 (by FrizzleM) 
 - Cannot work in this build: "Get it from SideStore" pairing and the SideStore certificate shortcut, SideInstaller in Multitask mode, SideInstaller's continued-processing background task (a Live Activity is used instead).
 - JIT-less mode needs a signing certificate. SideInstaller's Certificates page can export a `.p12`, and LiveContainer imports it in Settings. Not verified end to end.
 
+## Added 2026-12-21 and 22
+- Color themes: Settings > Color theme (`LiveContainerSwiftUI/Views/LCTheme.swift`, key `LCThemeColor` in the app group defaults). SideInstaller reads the same key in `SideInstaller/ios-app/Theme.swift`; keep the two palettes in step.
+- Return gesture: double tap a top corner (clock or battery side) inside a guest app, portrait only, not in Multitask. Code is in `LiveContainer/LCBootstrap.m` (`LCReturnCorners`), installed just before the guest's main. It watches `sendEvent:` and `UIStatusBarManager handleTapAction:`, and relaunches with `LCSharedUtils`.
+- History: invisible corner windows did not work in all apps, so they were replaced by touch detection. It was first in TweakLoader, then moved to LCBootstrap so "Don't Load TweakLoader" apps get it too.
+- Owner confirmed it works in Telegram with "Don't Load TweakLoader" off. The LCBootstrap version is not yet tested on the phone.
+- Note: the repo now redirects to `Vyltex/-PRIVATE-SideInstaller-Livecontainer`. A session attached under the old name must keep using the old name for `gh api`.
+
 ## Licenses (important)
 - LiveContainer is AGPL-3.0 (`LICENSE`). SideInstaller has its own license (`SideInstaller/LICENSE.md`): source can be shared, but built IPAs must NOT be redistributed, repackaged or re-signed without the author's written permission, and "SideInstaller by FrizzleM" must be credited with a link. A combined binary also conflicts with the AGPL. So: the IPA is personal use only, and releases are source-only.
 - The owner plans a public source-only release in a new public repo (`docs/RELEASE_NOTES.md` has the description), and may ask FrizzleM for permission to publish the IPA. Do not publish the IPA or make this repo public without that.
