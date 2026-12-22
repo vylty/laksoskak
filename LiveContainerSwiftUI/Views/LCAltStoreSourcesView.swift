@@ -540,6 +540,7 @@ struct LCSourcesView: View {
                     }
                 }
             }
+            .lcWallpaper()
             .navigationTitle("lc.tabView.sources".loc)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

@@ -44,7 +44,14 @@ enum Theme {
         func color(_ r: Double, _ g: Double, _ b: Double) -> Color {
             Color(red: r / 255, green: g / 255, blue: b / 255)
         }
-        guard let palette = palettes[picked] else {
+        var chosen = palettes[picked]
+        if picked == "custom",
+           let shared = UserDefaults.standard.perform(NSSelectorFromString("lcSharedDefaults"))?.takeUnretainedValue() as? UserDefaults,
+           let v = UInt32(shared.string(forKey: "LCThemeCustomColor") ?? "", radix: 16) {
+            let c = (Int((v >> 16) & 255), Int((v >> 8) & 255), Int(v & 255))
+            chosen = (c, (c.0 * 3 / 5, c.1 * 3 / 5, c.2 * 3 / 5))
+        }
+        guard let palette = chosen else {
             return color(Double(original.0), Double(original.1), Double(original.2))
         }
         let a = (Double(palette.accent.0), Double(palette.accent.1), Double(palette.accent.2))

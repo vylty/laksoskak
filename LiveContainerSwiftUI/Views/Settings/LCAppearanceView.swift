@@ -1,14 +1,36 @@
 //
 //  LCAppearanceView.swift
-//  LC-COMBINED: theme, app card colors and icons in one place.
+//  LC-COMBINED: looks, colors, wallpaper, cards, layout and icons.
 //
 
 import SwiftUI
+import UIKit
+
+private struct LCLook: Identifiable {
+    let id: String
+    let color1: String
+    let color2: String
+    let wallpaper: LCWallpaperKind
+    let card: LCCardStyle
+    var font = LCFontStyle.standard
+
+    static let all = [
+        LCLook(id: "Sunset", color1: "FF7A45", color2: "D9408F", wallpaper: .gradient, card: .glass, font: .rounded),
+        LCLook(id: "Ocean", color1: "1FA2FF", color2: "12D8C3", wallpaper: .aurora, card: .glass),
+        LCLook(id: "Neon", color1: "B517FF", color2: "00E5FF", wallpaper: .aurora, card: .outline, font: .mono),
+        LCLook(id: "Matcha", color1: "5C9E5A", color2: "C2B45A", wallpaper: .gradient, card: .soft, font: .serif),
+        LCLook(id: "Candy", color1: "FF5CA8", color2: "8E7BFF", wallpaper: .aurora, card: .gradient, font: .rounded),
+    ]
+}
 
 struct LCAppearanceView: View {
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
     @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
+    @ObservedObject private var style = LCStyle.shared
+
+    @State private var pickingWallpaper = false
+    @State private var message: String?
 
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
@@ -19,65 +41,253 @@ struct LCAppearanceView: View {
             } header: {
                 Text("Preview")
             }
-
-            Section {
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(LCTheme.allCases) { item in
-                        swatch(item)
-                    }
-                }
-                .padding(.vertical, 8)
-            } header: {
-                Text("Theme")
-            }
-
-            Section {
-                Toggle(isOn: $dynamicColors) {
-                    Text("lc.settings.dynamicColors".loc)
-                }
-            } header: {
-                Text("App cards")
-            } footer: {
-                Text("lc.settings.dynamicColors.desc".loc + "\nTurn this off to color the app cards with your theme.")
-            }
-
-            if #available(iOS 18.0, *) {
-                Section {
-                    Toggle(isOn: $darkModeIcon) {
-                        Text("lc.settings.darkModeIcon".loc)
-                    }
-                } header: {
-                    Text("Icons")
-                }
-            }
+            looks
+            colors
+            wallpaper
+            cards
+            layout
+            icons
+            share
         }
+        .lcWallpaper()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $pickingWallpaper) {
+            LCImagePicker { style.setWallpaper($0) }
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("lc.common.ok".loc) {}
+        }
+        .onChange(of: style.data.colorMode) { _ in style.applyColorMode() }
     }
 
-    /// A sample app card, colored the same way as the real ones.
+    // MARK: Sections
+
+    private var looks: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(LCLook.all) { look in
+                        Button { apply(look) } label: {
+                            Text(look.id).font(.subheadline.bold()).foregroundColor(.white)
+                                .frame(width: 84, height: 56)
+                                .background(LinearGradient(colors: [Color(lcHex: look.color1), Color(lcHex: look.color2)],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Button { surprise() } label: { Label("Surprise me", systemImage: "wand.and.stars") }
+        } header: {
+            Text("One tap looks")
+        }
+    }
+
+    private var colors: some View {
+        Section {
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(LCTheme.allCases) { swatch($0) }
+            }
+            .padding(.vertical, 8)
+            ColorPicker("Color 1", selection: color(\.color1), supportsOpacity: false)
+            ColorPicker("Color 2", selection: color(\.color2), supportsOpacity: false)
+            slider("Gradient angle", $style.data.angle, 0...360)
+            picker("Light or dark", $style.data.colorMode, \.name)
+        } header: {
+            Text("Colors")
+        } footer: {
+            Text("Color 1 and 2 are used by gradients and wallpapers. Picking Color 1 also switches the theme to Custom.")
+        }
+    }
+
+    private var wallpaper: some View {
+        Section {
+            picker("Style", $style.data.wallpaper, \.name)
+            Button { pickingWallpaper = true } label: { Label("Choose photo", systemImage: "photo") }
+            if style.wallpaperImage != nil {
+                Button(role: .destructive) { style.setWallpaper(nil) } label: { Label("Remove photo", systemImage: "trash") }
+            }
+            if style.data.wallpaper == .photo {
+                slider("Blur", $style.data.blur, 0...30)
+                slider("Dim", $style.data.dim, 0...0.8)
+            }
+            if style.data.wallpaper == .gradient || style.data.wallpaper == .aurora {
+                Toggle("Animate", isOn: $style.data.animateWallpaper)
+            }
+        } header: {
+            Text("Wallpaper")
+        }
+    }
+
+    private var cards: some View {
+        Section {
+            picker("Card style", $style.data.card, \.name)
+            slider("Corner roundness", $style.data.cardRadius, 0...32)
+            slider("Card opacity", $style.data.cardOpacity, 0.3...1)
+            Toggle("Glow", isOn: $style.data.glow)
+            Toggle("lc.settings.dynamicColors".loc, isOn: $dynamicColors)
+            picker("Font", $style.data.font, \.name)
+            picker("Button shape", $style.data.buttonShape, \.name)
+            HStack {
+                Text("Button text")
+                TextField("lc.appBanner.run".loc, text: Binding(
+                    get: { style.data.runText },
+                    set: { style.data.runText = String($0.prefix(10)) }))
+                    .multilineTextAlignment(.trailing)
+            }
+        } header: {
+            Text("App cards")
+        } footer: {
+            Text("Turn off dynamic colors to paint the cards with your theme instead of each icon's color.")
+        }
+    }
+
+    private var layout: some View {
+        Section {
+            picker("Layout", $style.data.layout, \.name)
+            if style.data.layout == .grid {
+                Stepper("Columns: \(style.data.gridColumns)", value: $style.data.gridColumns, in: 3...5)
+            } else {
+                Toggle("Show version and bundle ID", isOn: $style.data.showBundleInfo)
+                Toggle("Show data folder name", isOn: $style.data.showContainer)
+            }
+        } header: {
+            Text("Layout")
+        }
+    }
+
+    private var icons: some View {
+        Section {
+            picker("Icon shape", $style.data.iconShape, \.name)
+            slider("Icon size", $style.data.iconSize, 44...72)
+            Picker("Tab bar icons", selection: $style.data.tabIcons) {
+                ForEach(LCTabIcons.allCases) { pack in
+                    Label(pack.name, systemImage: pack.symbols[1]).tag(pack)
+                }
+            }
+            if #available(iOS 18.0, *) {
+                Toggle("lc.settings.darkModeIcon".loc, isOn: $darkModeIcon)
+            }
+        } header: {
+            Text("Icons")
+        } footer: {
+            Text("To give one app your own icon, long press it in My Apps and choose Change icon.")
+        }
+    }
+
+    private var share: some View {
+        Section {
+            Button {
+                UIPasteboard.general.string = style.shareCode
+                message = "Style code copied"
+            } label: { Label("Copy my style code", systemImage: "square.and.arrow.up") }
+            Button {
+                message = style.apply(code: UIPasteboard.general.string ?? "") ? "Style applied" : "No style code on the clipboard"
+                if theme != .custom { theme = .custom }
+            } label: { Label("Paste a style code", systemImage: "doc.on.clipboard") }
+            Button(role: .destructive) {
+                style.data = LCStyleData()
+                theme = .original
+                dynamicColors = true
+            } label: { Label("Reset everything", systemImage: "arrow.counterclockwise") }
+        } header: {
+            Text("Share")
+        } footer: {
+            Text("Codes carry your settings, not your photo or custom icons. Reset keeps those files.")
+        }
+    }
+
+    // MARK: Actions
+
+    private func apply(_ look: LCLook) {
+        var d = style.data
+        d.color1 = look.color1
+        d.color2 = look.color2
+        d.wallpaper = look.wallpaper
+        d.card = look.card
+        d.font = look.font
+        style.data = d
+        theme = .custom
+    }
+
+    private func surprise() {
+        let hue = Double.random(in: 0..<1)
+        let second = (hue + Double.random(in: 0.08...0.4)).truncatingRemainder(dividingBy: 1)
+        var d = style.data
+        d.color1 = Color(hue: hue, saturation: 0.75, brightness: 0.95).lcHex
+        d.color2 = Color(hue: second, saturation: 0.7, brightness: 0.9).lcHex
+        d.angle = Double.random(in: 0...360)
+        d.wallpaper = [.gradient, .aurora].randomElement()!
+        d.card = LCCardStyle.allCases.randomElement()!
+        d.cardRadius = Double.random(in: 6...30)
+        d.iconShape = LCIconShape.allCases.randomElement()!
+        d.font = LCFontStyle.allCases.randomElement()!
+        d.buttonShape = LCButtonShape.allCases.randomElement()!
+        d.tabIcons = LCTabIcons.allCases.randomElement()!
+        style.data = d
+        theme = .custom
+    }
+
+    // MARK: Controls
+
+    private func color(_ path: WritableKeyPath<LCStyleData, String>) -> Binding<Color> {
+        Binding(
+            get: { Color(lcHex: style.data[keyPath: path]) },
+            set: {
+                let hex = $0.lcHex
+                guard hex != style.data[keyPath: path] else { return }
+                style.data[keyPath: path] = hex
+                if path == \LCStyleData.color1 { theme = .custom }
+            })
+    }
+
+    private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            Slider(value: value, in: range)
+        }
+    }
+
+    private func picker<T: CaseIterable & Identifiable & Hashable>(
+        _ title: String, _ selection: Binding<T>, _ name: KeyPath<T, String>
+    ) -> some View where T.AllCases: RandomAccessCollection {
+        Picker(title, selection: selection) {
+            ForEach(T.allCases) { Text($0[keyPath: name]).tag($0) }
+        }
+    }
+
+    /// A sample app card, following the main card settings.
     private var preview: some View {
-        // With dynamic colors the real cards follow each app's icon; purple stands in for one.
-        let color: Color = dynamicColors ? .purple : (theme.color ?? Color("FontColor"))
-        let background: Color = dynamicColors ? Color.purple.opacity(0.5) : (theme.color?.opacity(0.25) ?? Color("AppBannerBG"))
+        let d = style.data
+        let base: Color = dynamicColors ? .purple : (theme.color ?? .blue)
+        let solid = d.card == .gradient
+        let shape = RoundedRectangle(cornerRadius: d.cardRadius, style: .continuous)
         return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(color)
-                .frame(width: 56, height: 56)
+            RoundedRectangle(cornerRadius: d.iconSize * d.iconShape.radiusFactor, style: .continuous)
+                .fill(base)
+                .frame(width: d.iconSize, height: d.iconSize)
                 .overlay(Image(systemName: "app.fill").font(.title).foregroundColor(.white))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sample App").font(.system(size: 16)).bold()
-                Text("1.0 - com.example.app").font(.system(size: 12)).foregroundColor(.secondary)
+                Text("Sample App").font(.system(size: 16, weight: .bold, design: d.font.design))
+                if d.showBundleInfo {
+                    Text("1.0 - com.example.app").font(.system(size: 12, design: d.font.design)).opacity(0.7)
+                }
             }
+            .foregroundColor(solid ? .white : .primary)
+            .lineLimit(1)
             Spacer()
-            Text("lc.appBanner.run".loc).bold().foregroundColor(.white)
-                .padding(.horizontal, 20)
+            Text(d.runText.isEmpty ? "lc.appBanner.run".loc : d.runText).bold()
+                .foregroundColor(solid ? base.lcDeep() : .white)
+                .padding(.horizontal, 18)
                 .frame(height: 32)
-                .background(Capsule().fill(color))
+                .background(RoundedRectangle(cornerRadius: d.buttonShape.radius).fill(solid ? Color.white : base))
         }
         .padding()
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(background))
+        .background(LCCardBackground(base: base, dynamic: dynamicColors, shape: shape))
         .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 
     private func swatch(_ item: LCTheme) -> some View {

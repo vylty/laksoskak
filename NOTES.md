@@ -53,6 +53,11 @@ One iOS app: LiveContainer 3.8.0 is the host, SideInstaller 2.5.0 (by FrizzleM) 
 - Blocked from this session: creating releases, changing repo visibility and settings.
 - Commit trailers: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
+## Customization (2026-12-22, branch `customization`)
+- Settings > Appearance: looks, custom colors, wallpapers, card styles, list/compact/grid, icon shape and size, per-app icons, tab icon packs, share codes. Code in `LiveContainerSwiftUI/Views/Appearance/`; settings are one JSON blob, key `LCStyleData`.
+- `docs/changes-to-existing-files.diff` does not include these edits yet.
+- Not yet tested on the phone.
+
 ## Ideas for next
 - Test pairing, install and the return button more on the iPhone and fix what breaks.
 - Pin litehook. Update the welcome text. Add the owner's own icon and app name (leave bundle IDs alone, they affect URL callbacks and the Live Activity).

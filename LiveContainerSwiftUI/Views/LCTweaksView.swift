@@ -140,6 +140,7 @@ struct LCTweakFolderView : View {
                 }
             }
         }
+        .lcWallpaper()
         .navigationTitle(isRoot ? "lc.tabView.tweaks".loc : baseUrl.lastPathComponent)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

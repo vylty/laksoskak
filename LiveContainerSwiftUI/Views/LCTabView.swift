@@ -22,6 +22,8 @@ struct LCTabView: View {
     // LC-COMBINED: color theme
     @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     
+    @ObservedObject private var style = LCStyle.shared
+    
     @EnvironmentObject var sharedModel : SharedModel
     @EnvironmentObject var sceneDelegate: SceneDelegate
     @State var shouldToggleMainWindowOpen = false
@@ -47,19 +49,19 @@ struct LCTabView: View {
             if #available(iOS 19.0, *), SharedModel.isLiquidGlassSearchEnabled {
                 TabView(selection: $sharedModel.selectedTab) {
                     if DataManager.shared.model.multiLCStatus != 2 {
-                        Tab("lc.tabView.sources".loc, systemImage: "books.vertical", value: LCTabIdentifier.sources) {
+                        Tab("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0], value: LCTabIdentifier.sources) {
                             sourcesView
                         }
                     }
-                    Tab("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill", value: LCTabIdentifier.apps) {
+                    Tab("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1], value: LCTabIdentifier.apps) {
                         appListView
                     }
                     if DataManager.shared.model.multiLCStatus != 2 {
-                        Tab("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver", value: LCTabIdentifier.tweaks) {
+                        Tab("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2], value: LCTabIdentifier.tweaks) {
                             LCTweaksView(tweakFolders: $tweakFolderNames)
                         }
                     }
-                    Tab("lc.tabView.settings".loc, systemImage: "gearshape.fill", value: LCTabIdentifier.settings) {
+                    Tab("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3], value: LCTabIdentifier.settings) {
                         LCSettingsView(appDataFolderNames: $appDataFolderNames)
                     }
                     Tab("Search".loc, systemImage: "magnifyingglass", value: LCTabIdentifier.search, role: .search) {
@@ -78,32 +80,33 @@ struct LCTabView: View {
                     if DataManager.shared.model.multiLCStatus != 2 {
                         sourcesView
                             .tabItem {
-                                Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+                                Label("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0])
                             }
                             .tag(LCTabIdentifier.sources)
                     }
                     appListView
                         .tabItem {
-                            Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                            Label("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1])
                         }
                         .tag(LCTabIdentifier.apps)
                     if DataManager.shared.model.multiLCStatus != 2 {
                         LCTweaksView(tweakFolders: $tweakFolderNames)
                             .tabItem{
-                                Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+                                Label("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2])
                             }
                             .tag(LCTabIdentifier.tweaks)
                     }
                     
                     LCSettingsView(appDataFolderNames: $appDataFolderNames)
                         .tabItem {
-                            Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                            Label("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3])
                         }
                         .tag(LCTabIdentifier.settings)
                 }
             }
         }
         .tint(theme.color) // LC-COMBINED
+        .onAppear { style.applyColorMode() }
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)
         // LC-COMBINED: shown only once, then never again
