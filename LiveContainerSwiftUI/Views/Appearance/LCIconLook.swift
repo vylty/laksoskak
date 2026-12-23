@@ -157,9 +157,10 @@ struct LCIconLook: ViewModifier {
         // Near zero saturation the whole icon goes gray.
         let strength = min(max((saturation - 0.04) / 0.56, 0), 1)
         // The picked color stays soft in its swatch; the icons push it further.
-        let vivid = min(saturation * 1.5, 1)
-        let back = shade(strength, 0.11 + 0.23 * strength)
-        let light = shade(vivid * 0.8, 1)
+        // The curve keeps middle strengths from looking washed out.
+        let vivid = pow(strength, 0.4)
+        let back = shade(vivid, 0.11 + 0.23 * strength)
+        let light = shade(vivid * 0.92, 1)
         let deep = shade(vivid, 0.88)
         let shine = shade(vivid * 0.35, 1)
         let radius = min(max(corner, 0), 0.5) * Double(n)
