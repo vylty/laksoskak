@@ -263,9 +263,20 @@ struct AppBackground: View {
                 }
                 Theme.page.opacity(style.dim)
             }
+        case "tendies":
+            if let folder = Self.tendies {
+                Color.black
+                LCTendiesWallpaper(folder: folder)
+                Theme.page.opacity(style.dim)
+            }
         default:
             EmptyView()
         }
+    }
+
+    private static let tendies: URL? = getenv("LC_HOME_PATH").flatMap {
+        let folder = URL(fileURLWithPath: String(cString: $0) + "/Documents/LCAppearance/tendies")
+        return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }
 
     private func blob(_ color: Color, _ size: CGSize, from: (CGFloat, CGFloat), to: (CGFloat, CGFloat)) -> some View {
@@ -277,6 +288,12 @@ struct AppBackground: View {
             .frame(width: side, height: side)
             .offset(x: p.0 * size.width, y: p.1 * size.height)
     }
+}
+
+private struct LCTendiesWallpaper: UIViewRepresentable {
+    var folder: URL
+    func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: folder) }
+    func updateUIView(_ view: LCTendies.View, context: Context) {}
 }
 
 // MARK: - Cards

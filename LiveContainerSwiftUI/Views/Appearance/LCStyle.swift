@@ -7,7 +7,7 @@ import SwiftUI
 import UIKit
 
 enum LCWallpaperKind: String, Codable, CaseIterable, Identifiable {
-    case none, gradient, aurora, photo
+    case none, gradient, aurora, photo, tendies
     var id: String { rawValue }
     var name: String { rawValue.capitalized }
 }
@@ -146,6 +146,42 @@ final class LCStyle: ObservableObject {
 
     @Published var data: LCStyleData { didSet { save() } }
     @Published private(set) var wallpaperImage: UIImage?
+    /// Bumped when a new .tendies is imported, so the wallpaper reloads.
+    @Published private(set) var tendiesVersion = 0
+    static let tendiesFolder = LCPath.docPath.appendingPathComponent("LCAppearance/tendies")
+    var hasTendies: Bool { FileManager.default.fileExists(atPath: Self.tendiesFolder.path) }
+
+    /// Returns what went wrong, or nil.
+    func importTendies(_ file: URL) -> String? {
+        let fm = FileManager.default
+        let staging = fm.temporaryDirectory.appendingPathComponent("tendies-" + UUID().uuidString)
+        defer { try? fm.removeItem(at: staging) }
+        do {
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+            guard extractUntrusted(file.path, staging.path, 500_000_000) == 0 else {
+                return "That file could not be unpacked."
+            }
+            guard !LCTendies.bundles(in: staging).isEmpty else {
+                return "This one has no animation layers (a video, or a pointer to a built-in Apple wallpaper), so it can't play here."
+            }
+            try fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            try? fm.removeItem(at: Self.tendiesFolder)
+            try fm.moveItem(at: staging, to: Self.tendiesFolder)
+        } catch {
+            return error.localizedDescription
+        }
+        UserDefaults.standard.removeObject(forKey: LCTendies.View.guardKey)
+        tendiesVersion += 1
+        data.wallpaper = .tendies
+        return nil
+    }
+
+    func removeTendies() {
+        try? FileManager.default.removeItem(at: Self.tendiesFolder)
+        tendiesVersion += 1
+        if data.wallpaper == .tendies { data.wallpaper = .none }
+    }
+
     /// Bumped when a custom app icon changes, so cards reload.
     @Published private(set) var iconVersion = 0
 

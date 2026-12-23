@@ -5,6 +5,7 @@
 
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private struct LCLook: Identifiable {
     let id: String
@@ -31,6 +32,7 @@ struct LCAppearanceView: View {
 
     @State private var pickingWallpaper = false
     @State private var message: String?
+    @State private var pickingTendies = false
 
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
@@ -55,6 +57,12 @@ struct LCAppearanceView: View {
         .sheet(isPresented: $pickingWallpaper) {
             LCImagePicker { style.setWallpaper($0) }
         }
+        // Any file: .tendies has no registered type.
+        .betterFileImporter(isPresented: $pickingTendies, types: [.item], multiple: false, callback: { urls in
+            message = style.importTendies(urls[0])
+        }, onDismiss: {
+            pickingTendies = false
+        })
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("lc.common.ok".loc) {}
         }
@@ -108,6 +116,13 @@ struct LCAppearanceView: View {
             Button { pickingWallpaper = true } label: { Label("Choose photo", systemImage: "photo") }
             if style.wallpaperImage != nil {
                 Button(role: .destructive) { style.setWallpaper(nil) } label: { Label("Remove photo", systemImage: "trash") }
+            }
+            Button { pickingTendies = true } label: { Label("Import .tendies", systemImage: "square.and.arrow.down") }
+            if style.hasTendies {
+                Button(role: .destructive) { style.removeTendies() } label: { Label("Remove .tendies", systemImage: "trash") }
+            }
+            if style.data.wallpaper == .tendies {
+                slider("Dim", $style.data.dim, 0...0.8)
             }
             if style.data.wallpaper == .photo {
                 slider("Blur", $style.data.blur, 0...30)

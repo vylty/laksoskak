@@ -45,6 +45,12 @@ struct LCWallpaperView: View {
                     }
                     Color(UIColor.systemBackground).opacity(style.data.dim)
                 }
+            case .tendies:
+                if style.hasTendies {
+                    Color.black
+                    LCTendiesWallpaper().id(style.tendiesVersion)
+                    Color(UIColor.systemBackground).opacity(style.data.dim)
+                }
             }
         }
         .ignoresSafeArea()
@@ -64,6 +70,11 @@ struct LCWallpaperView: View {
             .frame(width: side, height: side)
             .offset(x: p.0 * size.width, y: p.1 * size.height)
     }
+}
+
+private struct LCTendiesWallpaper: UIViewRepresentable {
+    func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: LCStyle.tendiesFolder) }
+    func updateUIView(_ view: LCTendies.View, context: Context) {}
 }
 
 private struct LCWallpaperModifier: ViewModifier {
