@@ -122,6 +122,7 @@ struct LCAppearanceView: View {
                 Button(role: .destructive) { style.removeTendies() } label: { Label("Remove .tendies", systemImage: "trash") }
             }
             if style.data.wallpaper == .tendies {
+                slider("Zoom", $style.data.zoom, 1...2)
                 slider("Dim", $style.data.dim, 0...0.8)
             }
             if style.data.wallpaper == .photo {

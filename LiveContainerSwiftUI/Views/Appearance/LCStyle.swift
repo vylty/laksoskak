@@ -94,6 +94,7 @@ struct LCStyleData: Codable, Equatable {
     var animateWallpaper = true
     var blur: Double = 0
     var dim: Double = 0.25
+    var zoom: Double = 1
     var card = LCCardStyle.soft
     var cardRadius: Double = 22
     var cardOpacity: Double = 1
@@ -115,6 +116,7 @@ struct LCStyleData: Codable, Equatable {
         angle = min(max(angle, 0), 360)
         blur = min(max(blur, 0), 30)
         dim = min(max(dim, 0), 0.8)
+        zoom = min(max(zoom, 1), 2)
         cardRadius = min(max(cardRadius, 0), 32)
         cardOpacity = min(max(cardOpacity, 0.3), 1)
         gridColumns = min(max(gridColumns, 3), 5)

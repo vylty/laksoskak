@@ -7,6 +7,7 @@ struct LCMirrorStyle: Decodable, Sendable {
     var wallpaper = "none", card = "soft", font = "standard", buttonShape = "pill"
     var tabIcons = "standard", colorMode = "system"
     var animateWallpaper = true, glow = false
+    var zoom: Double?
 
     var colorScheme: ColorScheme? {
         colorMode == "light" ? .light : colorMode == "dark" ? .dark : nil
@@ -266,7 +267,7 @@ struct AppBackground: View {
         case "tendies":
             if let folder = Self.tendies {
                 Color.black
-                LCTendiesWallpaper(folder: folder)
+                LCTendiesWallpaper(folder: folder, zoom: style.zoom ?? 1)
                 Theme.page.opacity(style.dim)
             }
         default:
@@ -292,8 +293,9 @@ struct AppBackground: View {
 
 private struct LCTendiesWallpaper: UIViewRepresentable {
     var folder: URL
+    var zoom: Double
     func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: folder) }
-    func updateUIView(_ view: LCTendies.View, context: Context) {}
+    func updateUIView(_ view: LCTendies.View, context: Context) { view.zoom = zoom }
 }
 
 // MARK: - Cards

@@ -62,6 +62,8 @@ enum LCTendies {
         /// views don't mistake each other's loading for a crash.
         static var crashedFolder = UserDefaults.standard.string(forKey: guardKey)
         private var covered = CGSize.zero
+        /// The user's own zoom, on top of the automatic fit.
+        var zoom: CGFloat = 1 { didSet { setNeedsLayout() } }
         private let folder: URL
         private var holders: [CALayer] = []
 
@@ -109,33 +111,53 @@ enum LCTendies {
                 holder.addSublayer(root)
                 layer.addSublayer(holder)
                 holders.append(holder)
-                let size = Self.artSize(root, in: root)
-                if size.width * size.height > covered.width * covered.height { covered = size }
             }
+            holders.forEach(Self.showFirstFrames)
+            covered = Self.artSize(holders)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { defaults.removeObject(forKey: Self.guardKey) }
             setNeedsLayout()
         }
 
-        /// The biggest picture's size, counted symmetrically around the canvas center.
-        private static func artSize(_ layer: CALayer, in root: CALayer) -> CGSize {
-            guard !layer.isHidden, layer.opacity > 0 else { return .zero }
-            var best = CGSize.zero
-            let playsFrames = (layer.animationKeys() ?? []).contains {
-                (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "contents"
+        /// Video-like wallpapers have no picture until their animation runs.
+        private static func showFirstFrames(_ layer: CALayer) {
+            for key in layer.animationKeys() ?? [] where layer.contents == nil {
+                guard let frames = layer.animation(forKey: key) as? CAKeyframeAnimation,
+                      frames.keyPath == "contents" else { continue }
+                layer.contents = frames.values?.first
             }
-            if layer.contents != nil || layer is CAGradientLayer || playsFrames {
-                let rect = root.convert(layer.bounds, from: layer).intersection(root.bounds)
-                if !rect.isNull {
-                    let width = 2 * min(root.bounds.midX - rect.minX, rect.maxX - root.bounds.midX)
-                    let height = 2 * min(root.bounds.midY - rect.minY, rect.maxY - root.bounds.midY)
-                    best = CGSize(width: max(width, 0), height: max(height, 0))
+            layer.sublayers?.forEach(showFirstFrames)
+        }
+
+        /// Draws the wallpaper small and measures what isn't black, symmetrically around the center.
+        private static func artSize(_ holders: [CALayer]) -> CGSize {
+            guard let canvas = holders.first?.bounds.size, canvas.width > 0, canvas.height > 0 else { return .zero }
+            let width = 100, height = max(1, Int(100 * canvas.height / canvas.width))
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            var minX = width, maxX = -1, minY = height, maxY = -1
+            pixels.withUnsafeMutableBytes { buffer in
+                guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                              bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                context.scaleBy(x: CGFloat(width) / canvas.width, y: CGFloat(height) / canvas.height)
+                for holder in holders {
+                    context.saveGState()
+                    context.translateBy(x: -holder.bounds.minX, y: -holder.bounds.minY)
+                    holder.render(in: context)
+                    context.restoreGState()
+                }
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let i = (y * width + x) * 4
+                        guard max(buffer[i], buffer[i + 1], buffer[i + 2]) > 12 else { continue }
+                        minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                    }
                 }
             }
-            for child in layer.sublayers ?? [] {
-                let size = artSize(child, in: root)
-                if size.width * size.height > best.width * best.height { best = size }
-            }
-            return best
+            let halfWidth = min(CGFloat(width) / 2 - CGFloat(minX), CGFloat(maxX + 1) - CGFloat(width) / 2)
+            let halfHeight = min(CGFloat(height) / 2 - CGFloat(minY), CGFloat(maxY + 1) - CGFloat(height) / 2)
+            return CGSize(width: max(halfWidth, 0) * 2 / CGFloat(width) * canvas.width,
+                          height: max(halfHeight, 0) * 2 / CGFloat(height) * canvas.height)
         }
 
         override func layoutSubviews() {
@@ -143,12 +165,12 @@ enum LCTendies {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for holder in holders where holder.bounds.width > 0 && holder.bounds.height > 0 {
-                // Some art is drawn smaller than its canvas. Fill the screen with the art then,
+                // Some wallpapers leave a black border around their art. Fill the screen with the art then,
                 // but not with a small object meant to sit on an empty background.
                 let canvas = holder.bounds.size
                 let art = covered.width >= canvas.width * 0.7 && covered.height >= canvas.height * 0.7
                     ? covered : canvas
-                let scale = max(bounds.width / art.width, bounds.height / art.height)
+                let scale = max(bounds.width / art.width, bounds.height / art.height) * zoom
                 holder.position = CGPoint(x: bounds.midX, y: bounds.midY)
                 holder.transform = CATransform3DMakeScale(scale, scale, 1)
             }

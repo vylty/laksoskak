@@ -48,7 +48,7 @@ struct LCWallpaperView: View {
             case .tendies:
                 if style.hasTendies {
                     Color.black
-                    LCTendiesWallpaper().id(style.tendiesVersion)
+                    LCTendiesWallpaper(zoom: style.data.zoom).id(style.tendiesVersion)
                     Color(UIColor.systemBackground).opacity(style.data.dim)
                 }
             }
@@ -73,8 +73,9 @@ struct LCWallpaperView: View {
 }
 
 private struct LCTendiesWallpaper: UIViewRepresentable {
+    var zoom: Double
     func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: LCStyle.tendiesFolder) }
-    func updateUIView(_ view: LCTendies.View, context: Context) {}
+    func updateUIView(_ view: LCTendies.View, context: Context) { view.zoom = zoom }
 }
 
 private struct LCWallpaperModifier: ViewModifier {
