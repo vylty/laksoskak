@@ -82,10 +82,19 @@ private struct LCWallpaperModifier: ViewModifier {
 
     // Only the availability check branches, so changing settings never rebuilds the screen.
     func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
+        let plain = style.data.wallpaper == .none
+        if #available(iOS 26.0, *) {
             content
-                .scrollContentBackground(style.data.wallpaper == .none ? .automatic : .hidden)
+                .scrollContentBackground(plain ? .automatic : .hidden)
                 .background(LCWallpaperView())
+                // No blur over the top of a wallpaper.
+                .scrollEdgeEffectHidden(!plain, for: .top)
+                .toolbarBackground(plain ? .automatic : .hidden, for: .navigationBar)
+        } else if #available(iOS 16.0, *) {
+            content
+                .scrollContentBackground(plain ? .automatic : .hidden)
+                .background(LCWallpaperView())
+                .toolbarBackground(plain ? .automatic : .hidden, for: .navigationBar)
         } else {
             content.background(LCWallpaperView())
         }

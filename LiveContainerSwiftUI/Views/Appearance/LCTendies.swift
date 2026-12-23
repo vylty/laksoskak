@@ -58,6 +58,10 @@ enum LCTendies {
 
     final class View: UIView {
         static let guardKey = "LCTendiesLoading"
+        /// Left over from an earlier run that died while loading. Read once, so the tabs'
+        /// views don't mistake each other's loading for a crash.
+        static var crashedFolder = UserDefaults.standard.string(forKey: guardKey)
+        private var covered = CGSize.zero
         private let folder: URL
         private var holders: [CALayer] = []
 
@@ -69,7 +73,19 @@ enum LCTendies {
             // iOS drops animations in the background, so load again on the way back.
             NotificationCenter.default.addObserver(self, selector: #selector(reload),
                                                    name: UIApplication.willEnterForegroundNotification, object: nil)
-            reload()
+            // Leaving the app is not a crash, even if it gets closed right after.
+            NotificationCenter.default.addObserver(self, selector: #selector(clearGuard),
+                                                   name: UIApplication.willResignActiveNotification, object: nil)
+        }
+
+        // Animations are also dropped whenever the view leaves the screen, as on a tab switch.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { reload() }
+        }
+
+        @objc private func clearGuard() {
+            UserDefaults.standard.removeObject(forKey: Self.guardKey)
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -77,9 +93,10 @@ enum LCTendies {
         @objc private func reload() {
             holders.forEach { $0.removeFromSuperlayer() }
             holders = []
+            covered = .zero
             // A wallpaper that crashed the app last time is skipped, so the app still opens.
             let defaults = UserDefaults.standard
-            guard defaults.string(forKey: Self.guardKey) != folder.path else { return }
+            guard Self.crashedFolder != folder.path else { return }
             defaults.set(folder.path, forKey: Self.guardKey)
             for bundle in LCTendies.bundles(in: folder) {
                 guard let (root, flipped) = LCTendies.load(bundle) else { continue }
@@ -92,9 +109,33 @@ enum LCTendies {
                 holder.addSublayer(root)
                 layer.addSublayer(holder)
                 holders.append(holder)
+                let size = Self.artSize(root, in: root)
+                if size.width * size.height > covered.width * covered.height { covered = size }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { defaults.removeObject(forKey: Self.guardKey) }
             setNeedsLayout()
+        }
+
+        /// The biggest picture's size, counted symmetrically around the canvas center.
+        private static func artSize(_ layer: CALayer, in root: CALayer) -> CGSize {
+            guard !layer.isHidden, layer.opacity > 0 else { return .zero }
+            var best = CGSize.zero
+            let playsFrames = (layer.animationKeys() ?? []).contains {
+                (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "contents"
+            }
+            if layer.contents != nil || layer is CAGradientLayer || playsFrames {
+                let rect = root.convert(layer.bounds, from: layer).intersection(root.bounds)
+                if !rect.isNull {
+                    let width = 2 * min(root.bounds.midX - rect.minX, rect.maxX - root.bounds.midX)
+                    let height = 2 * min(root.bounds.midY - rect.minY, rect.maxY - root.bounds.midY)
+                    best = CGSize(width: max(width, 0), height: max(height, 0))
+                }
+            }
+            for child in layer.sublayers ?? [] {
+                let size = artSize(child, in: root)
+                if size.width * size.height > best.width * best.height { best = size }
+            }
+            return best
         }
 
         override func layoutSubviews() {
@@ -102,8 +143,12 @@ enum LCTendies {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for holder in holders where holder.bounds.width > 0 && holder.bounds.height > 0 {
-                // Fill the screen, cropping the long side.
-                let scale = max(bounds.width / holder.bounds.width, bounds.height / holder.bounds.height)
+                // Some art is drawn smaller than its canvas. Fill the screen with the art then,
+                // but not with a small object meant to sit on an empty background.
+                let canvas = holder.bounds.size
+                let art = covered.width >= canvas.width * 0.7 && covered.height >= canvas.height * 0.7
+                    ? covered : canvas
+                let scale = max(bounds.width / art.width, bounds.height / art.height)
                 holder.position = CGPoint(x: bounds.midX, y: bounds.midY)
                 holder.transform = CATransform3DMakeScale(scale, scale, 1)
             }

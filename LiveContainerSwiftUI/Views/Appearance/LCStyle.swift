@@ -171,6 +171,7 @@ final class LCStyle: ObservableObject {
             return error.localizedDescription
         }
         UserDefaults.standard.removeObject(forKey: LCTendies.View.guardKey)
+        LCTendies.View.crashedFolder = nil
         tendiesVersion += 1
         data.wallpaper = .tendies
         return nil

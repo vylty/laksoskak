@@ -133,6 +133,8 @@ struct RootView: View {
         // can show how many there are.
         .task { await sourcesManager.checkAtLaunch(apps: appsManager) }
         .tint(Theme.accent)
+        // LC-COMBINED: no blur over the top of a wallpaper, as in LiveContainer
+        .modifier(LCClearTop())
         // LC-COMBINED: font and light/dark follow LiveContainer
         .fontDesign(Theme.style?.fontDesign)
         .preferredColorScheme(Theme.style == nil ? .dark : Theme.style?.colorScheme)
@@ -391,6 +393,16 @@ struct RootView: View {
                          onClose: onClose)
         case .success(let message):
             MessagePopup(title: successTitle, message: message, isError: false, onClose: onClose)
+        }
+    }
+}
+
+private struct LCClearTop: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden((Theme.style?.wallpaper ?? "none") != "none", for: .top)
+        } else {
+            content
         }
     }
 }
