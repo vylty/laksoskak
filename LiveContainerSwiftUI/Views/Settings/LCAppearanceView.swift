@@ -185,6 +185,10 @@ struct LCAppearanceView: View {
             }
             .padding(.vertical, 6)
             if style.data.iconStyle == .tinted {
+                tintSlider("Color", tintPart(hue: true),
+                           (0...10).map { Color(hue: Double($0) / 10.5, saturation: 0.7, brightness: 0.93) })
+                tintSlider("Strength", tintPart(hue: false),
+                           [.white, Color(hue: tintPart(hue: true).wrappedValue, saturation: 0.65, brightness: 0.93)])
                 ColorPicker("Icon tint", selection: color(\.iconTint), supportsOpacity: false)
             }
             picker("Icon shape", $style.data.iconShape, \.name)
@@ -271,6 +275,50 @@ struct LCAppearanceView: View {
             })
     }
 
+    /// Hue or strength of the icon tint, 0...1.
+    private func tintPart(hue wantsHue: Bool) -> Binding<Double> {
+        func parts() -> (Double, Double) {
+            var hue: CGFloat = 0, saturation: CGFloat = 0
+            UIColor(Color(lcHex: style.data.iconTint))
+                .getHue(&hue, saturation: &saturation, brightness: nil, alpha: nil)
+            // Never fully gray, so the hex color still remembers its hue.
+            return (Double(hue), min(max((Double(saturation) - 0.04) / 0.61, 0), 1))
+        }
+        return Binding(
+            get: { wantsHue ? parts().0 : parts().1 },
+            set: {
+                var (hue, strength) = parts()
+                if wantsHue { hue = min($0, 0.999) } else { strength = $0 }
+                style.data.iconTint = Color(hue: hue, saturation: 0.04 + strength * 0.61, brightness: 0.93).lcHex
+            })
+    }
+
+    private func tintSlider(_ title: String, _ value: Binding<Double>, _ colors: [Color]) -> some View {
+        GeometryReader { area in
+            let travel = max(area.size.width - 30, 1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                Circle()
+                    .strokeBorder(Color.white, lineWidth: 4)
+                    .shadow(radius: 2)
+                    .frame(width: 30, height: 30)
+                    .offset(x: travel * value.wrappedValue)
+            }
+            .contentShape(Capsule())
+            .gesture(DragGesture(minimumDistance: 0).onChanged {
+                value.wrappedValue = min(max(Double(($0.location.x - 15) / travel), 0), 1)
+            })
+        }
+        .frame(height: 30)
+        .padding(.vertical, 4)
+        .accessibilityElement()
+        .accessibilityLabel(title)
+        .accessibilityValue("\(Int(value.wrappedValue * 100)) percent")
+        .accessibilityAdjustableAction {
+            value.wrappedValue = min(max(value.wrappedValue + ($0 == .increment ? 0.05 : -0.05), 0), 1)
+        }
+    }
+
     private func slider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading) {
             Text(title)
@@ -292,8 +340,8 @@ struct LCAppearanceView: View {
             style.data.iconStyle = choice
         } label: {
             VStack(spacing: 6) {
-                LinearGradient(colors: [.blue, .cyan], startPoint: .top, endPoint: .bottom)
-                    .overlay(Image(systemName: "cloud.sun.fill").renderingMode(.original).font(.title2))
+                Image(uiImage: style.iconLook(choice).image(LCIconLook.sample))
+                    .resizable()
                     .frame(width: 54, height: 54)
                     .modifier(style.iconLook(choice))
                     .clipShape(RoundedRectangle(cornerRadius: 54 * style.data.iconShape.radiusFactor, style: .continuous))
@@ -317,10 +365,9 @@ struct LCAppearanceView: View {
         let solid = d.card == .gradient
         let shape = RoundedRectangle(cornerRadius: d.cardRadius, style: .continuous)
         return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: d.iconSize * d.iconShape.radiusFactor, style: .continuous)
-                .fill(base)
+            Image(uiImage: style.iconLook().image(LCIconLook.sample))
+                .resizable()
                 .frame(width: d.iconSize, height: d.iconSize)
-                .overlay(Image(systemName: "app.fill").font(.title).foregroundColor(.white))
                 .modifier(style.iconLook())
                 .clipShape(RoundedRectangle(cornerRadius: d.iconSize * d.iconShape.radiusFactor, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
