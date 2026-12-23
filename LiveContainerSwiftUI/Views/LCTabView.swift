@@ -43,34 +43,35 @@ struct LCTabView: View {
     }
 
     
+    private var shownTabs: [LCTab] {
+        var tabs = style.data.tabs.compactMap(LCTab.init(rawValue:))
+        // A link can open a hidden tab, so show it while it is selected.
+        tabs += LCTab.allCases.filter { !tabs.contains($0) && $0.tag == sharedModel.selectedTab }
+        if DataManager.shared.model.multiLCStatus == 2 {
+            tabs = tabs.filter(\.isRequired)
+        }
+        return tabs
+    }
+
+    @ViewBuilder private func tabContent(_ tab: LCTab) -> some View {
+        switch tab {
+        case .sources: sourcesView
+        case .tweaks: LCTweaksView(tweakFolders: $tweakFolderNames)
+        case .settings: LCSettingsView(appDataFolderNames: $appDataFolderNames)
+        case .apps: appListView
+        }
+    }
+
     var body: some View {
         Group {
             TabView(selection: $sharedModel.selectedTab) {
-                if DataManager.shared.model.multiLCStatus != 2 {
-                    sourcesView
+                ForEach(shownTabs) { tab in
+                    tabContent(tab)
                         .tabItem {
-                            Label("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0])
+                            Label(tab.title, systemImage: style.data.tabIcons.symbols[tab.iconIndex])
                         }
-                        .tag(LCTabIdentifier.sources)
+                        .tag(tab.tag)
                 }
-                if DataManager.shared.model.multiLCStatus != 2 {
-                    LCTweaksView(tweakFolders: $tweakFolderNames)
-                        .tabItem{
-                            Label("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2])
-                        }
-                        .tag(LCTabIdentifier.tweaks)
-                }
-                
-                LCSettingsView(appDataFolderNames: $appDataFolderNames)
-                    .tabItem {
-                        Label("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3])
-                    }
-                    .tag(LCTabIdentifier.settings)
-                appListView
-                    .tabItem {
-                        Label("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1])
-                    }
-                    .tag(LCTabIdentifier.apps)
             }
         }
         .tint(theme.color) // LC-COMBINED

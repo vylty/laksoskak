@@ -33,6 +33,7 @@ struct LCAppearanceView: View {
     @State private var pickingWallpaper = false
     @State private var message: String?
     @State private var pickingTendies = false
+    @State private var editingTabs = false
 
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
@@ -54,6 +55,9 @@ struct LCAppearanceView: View {
         .lcWallpaper()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $editingTabs) {
+            LCTabEditor()
+        }
         .sheet(isPresented: $pickingWallpaper) {
             LCImagePicker { style.setWallpaper($0) }
         }
@@ -183,6 +187,7 @@ struct LCAppearanceView: View {
                     Label(pack.name, systemImage: pack.symbols[1]).tag(pack)
                 }
             }
+            Button { editingTabs = true } label: { Label("Edit tabs", systemImage: "arrow.up.arrow.down") }
             if #available(iOS 18.0, *) {
                 Toggle("lc.settings.darkModeIcon".loc, isOn: $darkModeIcon)
             }
@@ -331,5 +336,51 @@ struct LCAppearanceView: View {
         }
         // Without this, a tap on the Form row would press every button in it.
         .buttonStyle(.plain)
+    }
+}
+
+private struct LCTabEditor: View {
+    @ObservedObject private var style = LCStyle.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let shown = style.data.tabs.compactMap(LCTab.init(rawValue:))
+        let hidden = LCTab.allCases.filter { !shown.contains($0) }
+        NavigationView {
+            List {
+                Section {
+                    ForEach(shown) { tab in
+                        row(tab).deleteDisabled(tab.isRequired)
+                    }
+                    .onMove { style.data.tabs.move(fromOffsets: $0, toOffset: $1) }
+                    .onDelete { style.data.tabs.remove(atOffsets: $0) }
+                } header: {
+                    Text("Shown")
+                } footer: {
+                    Text("Drag to reorder. Settings and Apps can't be removed.")
+                }
+                if !hidden.isEmpty {
+                    Section {
+                        ForEach(hidden) { tab in
+                            Button { style.data.tabs.append(tab.rawValue) } label: { row(tab) }
+                        }
+                    } header: {
+                        Text("Hidden (tap to add)")
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Tabs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("lc.common.ok".loc) { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ tab: LCTab) -> some View {
+        Label(tab.title, systemImage: style.data.tabIcons.symbols[tab.iconIndex])
     }
 }

@@ -86,6 +86,31 @@ enum LCColorMode: String, Codable, CaseIterable, Identifiable {
     var name: String { rawValue.capitalized }
 }
 
+enum LCTab: String, CaseIterable, Identifiable {
+    case sources, tweaks, settings, apps
+    var id: String { rawValue }
+    var title: String { "lc.tabView.\(rawValue)".loc }
+    /// Position in LCTabIcons.symbols.
+    var iconIndex: Int {
+        switch self {
+        case .sources: return 0
+        case .apps: return 1
+        case .tweaks: return 2
+        case .settings: return 3
+        }
+    }
+    var tag: LCTabIdentifier {
+        switch self {
+        case .sources: return .sources
+        case .tweaks: return .tweaks
+        case .settings: return .settings
+        case .apps: return .apps
+        }
+    }
+    /// Without Settings there is no way back, and app links open My Apps.
+    var isRequired: Bool { self == .settings || self == .apps }
+}
+
 struct LCStyleData: Codable, Equatable {
     var color1 = "8E5BFF"
     var color2 = "FF5CA8"
@@ -109,6 +134,8 @@ struct LCStyleData: Codable, Equatable {
     var showBundleInfo = true
     var showContainer = true
     var tabIcons = LCTabIcons.standard
+    /// Shown tabs, in order. Strings, so an unknown name can't break decoding.
+    var tabs = LCTab.allCases.map(\.rawValue)
     var colorMode = LCColorMode.system
 
     /// Keeps values usable, since share codes come from other people.
@@ -122,6 +149,9 @@ struct LCStyleData: Codable, Equatable {
         gridColumns = min(max(gridColumns, 3), 5)
         iconSize = min(max(iconSize, 44), 72)
         runText = String(runText.prefix(10))
+        var seen = Set<String>()
+        tabs = tabs.filter { LCTab(rawValue: $0) != nil && seen.insert($0).inserted }
+        tabs += LCTab.allCases.filter { $0.isRequired && !seen.contains($0.rawValue) }.map(\.rawValue)
     }
 
     /// Missing fields take their defaults, so older saves and codes keep working.
