@@ -180,7 +180,9 @@ struct LCAppBanner : View {
     private var row: some View {
         let compact = style.data.layout == .compact
         let side: CGFloat = compact ? CGFloat(style.data.iconSize) * 0.72 : CGFloat(style.data.iconSize)
+        // A picked theme colors the small text too; otherwise it stays readable neutral.
         let textColor: Color = onSolid ? .white
+            : (!dynamicColors && theme.color != nil) ? baseColor
             : (style.data.card == .soft ? baseColor.readableTextColor() : .secondary)
         return HStack {
             HStack {

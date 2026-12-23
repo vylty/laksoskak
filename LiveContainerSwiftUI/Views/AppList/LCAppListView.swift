@@ -83,6 +83,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
+    @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     
     @State private var isViewAppeared = false
     
@@ -277,7 +278,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         Button {
                             LCUtils.openSideInstaller(delegate: self)
                         } label: {
-                            if let icon = BuiltInSideInstallerAppInfo.shared.iconIsDarkIcon(darkModeIcon) {
+                            // A picture can't take the theme color, so a theme swaps in the symbol.
+                            if theme.color == nil, let icon = BuiltInSideInstallerAppInfo.shared.iconIsDarkIcon(darkModeIcon) {
                                 IconImageView(icon: icon)
                                     .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
                             } else {
