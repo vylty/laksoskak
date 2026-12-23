@@ -340,7 +340,7 @@ struct LCAppearanceView: View {
             style.data.iconStyle = choice
         } label: {
             VStack(spacing: 6) {
-                Image(uiImage: style.iconLook(choice).image(LCIconLook.sample))
+                Image(uiImage: style.iconLook(choice).image(LCIconLook.sample, corner: style.data.iconShape.radiusFactor))
                     .resizable()
                     .frame(width: 54, height: 54)
                     .modifier(style.iconLook(choice))
@@ -365,7 +365,7 @@ struct LCAppearanceView: View {
         let solid = d.card == .gradient
         let shape = RoundedRectangle(cornerRadius: d.cardRadius, style: .continuous)
         return HStack(spacing: 12) {
-            Image(uiImage: style.iconLook().image(LCIconLook.sample))
+            Image(uiImage: style.iconLook().image(LCIconLook.sample, corner: d.iconShape.radiusFactor))
                 .resizable()
                 .frame(width: d.iconSize, height: d.iconSize)
                 .modifier(style.iconLook())

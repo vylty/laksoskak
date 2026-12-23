@@ -148,7 +148,7 @@ struct LCAppBanner : View {
     }
 
     private func appIcon(_ side: CGFloat) -> some View {
-        Image(uiImage: style.iconLook().image(icon))
+        Image(uiImage: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor))
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: side, height: side)
