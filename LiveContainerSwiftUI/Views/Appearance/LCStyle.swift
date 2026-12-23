@@ -111,6 +111,18 @@ enum LCTab: String, CaseIterable, Identifiable {
     var isRequired: Bool { self == .settings || self == .apps }
 }
 
+enum LCIconColor: String, Codable, CaseIterable, Identifiable {
+    case original, dark, clear, tinted
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+}
+
+enum LCIconTexture: String, Codable, CaseIterable, Identifiable {
+    case none, gloss, grain, stripes, dots, gradient
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+}
+
 struct LCStyleData: Codable, Equatable {
     var color1 = "8E5BFF"
     var color2 = "FF5CA8"
@@ -120,6 +132,9 @@ struct LCStyleData: Codable, Equatable {
     var blur: Double = 0
     var dim: Double = 0.25
     var zoom: Double = 1
+    var iconStyle = LCIconColor.original
+    var iconTint = "8E5BFF"
+    var iconTexture = LCIconTexture.none
     var card = LCCardStyle.soft
     var cardRadius: Double = 22
     var cardOpacity: Double = 1
@@ -230,6 +245,11 @@ final class LCStyle: ObservableObject {
     private func save() {
         LCUtils.appGroupUserDefault.set(try? JSONEncoder().encode(data), forKey: Self.key)
         LCUtils.appGroupUserDefault.set(data.color1, forKey: Self.customColorKey)
+    }
+
+    func iconLook(_ color: LCIconColor? = nil) -> LCIconLook {
+        LCIconLook(look: (color ?? data.iconStyle).rawValue, tint: data.iconTint,
+                   texture: data.iconTexture.rawValue, colors: [color1, color2])
     }
 
     var color1: Color { Color(lcHex: data.color1) }

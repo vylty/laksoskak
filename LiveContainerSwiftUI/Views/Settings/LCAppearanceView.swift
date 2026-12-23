@@ -180,6 +180,14 @@ struct LCAppearanceView: View {
 
     private var icons: some View {
         Section {
+            HStack(spacing: 0) {
+                ForEach(LCIconColor.allCases) { iconTile($0) }
+            }
+            .padding(.vertical, 6)
+            if style.data.iconStyle == .tinted {
+                ColorPicker("Icon tint", selection: color(\.iconTint), supportsOpacity: false)
+            }
+            picker("Icon texture", $style.data.iconTexture, \.name)
             picker("Icon shape", $style.data.iconShape, \.name)
             slider("Icon size", $style.data.iconSize, 44...72)
             Picker("Tab bar icons", selection: $style.data.tabIcons) {
@@ -279,6 +287,30 @@ struct LCAppearanceView: View {
         }
     }
 
+    /// One choice in the icon color row, drawn the way icons will look.
+    private func iconTile(_ choice: LCIconColor) -> some View {
+        Button {
+            style.data.iconStyle = choice
+        } label: {
+            VStack(spacing: 6) {
+                LinearGradient(colors: [.blue, .cyan], startPoint: .top, endPoint: .bottom)
+                    .overlay(Image(systemName: "cloud.sun.fill").renderingMode(.original).font(.title2))
+                    .frame(width: 54, height: 54)
+                    .modifier(style.iconLook(choice))
+                    .clipShape(RoundedRectangle(cornerRadius: 54 * style.data.iconShape.radiusFactor, style: .continuous))
+                Text(choice.name)
+                    .font(.caption)
+                    .foregroundColor(style.data.iconStyle == choice ? .primary : .secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.primary.opacity(style.data.iconStyle == choice ? 0.15 : 0)))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(style.data.iconStyle == choice ? .isSelected : [])
+    }
+
     /// A sample app card, following the main card settings.
     private var preview: some View {
         let d = style.data
@@ -290,6 +322,8 @@ struct LCAppearanceView: View {
                 .fill(base)
                 .frame(width: d.iconSize, height: d.iconSize)
                 .overlay(Image(systemName: "app.fill").font(.title).foregroundColor(.white))
+                .modifier(style.iconLook())
+                .clipShape(RoundedRectangle(cornerRadius: d.iconSize * d.iconShape.radiusFactor, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Sample App").font(.system(size: 16, weight: .bold, design: d.font.design))
                 if d.showBundleInfo {

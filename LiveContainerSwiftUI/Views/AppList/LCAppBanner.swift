@@ -130,7 +130,8 @@ struct LCAppBanner : View {
     // MARK: LC-COMBINED: card layouts
 
     private var baseColor: Color {
-        if dynamicColors { return mainColor }
+        // Cards follow the tint, as the icons no longer show their own color.
+        if dynamicColors { return style.data.iconStyle == .tinted ? Color(lcHex: style.data.iconTint) : mainColor }
         if let themed = theme.color { return themed }
         // The original monochrome only works on the soft style.
         return style.data.card == .soft ? Color("FontColor") : .blue
@@ -151,6 +152,7 @@ struct LCAppBanner : View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: side, height: side)
+            .modifier(style.iconLook())
             .clipShape(RoundedRectangle(cornerRadius: side * style.data.iconShape.radiusFactor, style: .continuous))
     }
 

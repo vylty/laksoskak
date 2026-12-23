@@ -891,6 +891,8 @@ struct AppIconView: View {
             }
         }
         .frame(width: side, height: side)
+        // LC-COMBINED: app icons only, not people's pictures
+        .modifier(((round ? nil : Theme.style) ?? LCMirrorStyle()).iconLook)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
     }

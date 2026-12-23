@@ -1751,6 +1751,7 @@ struct AppIconTile: View {
             }
         }
         .frame(width: side, height: side)
+        .modifier((Theme.style ?? LCMirrorStyle()).iconLook) // LC-COMBINED
         .clipShape(tile)
         // A dark icon would melt into the field without it.
         .overlay(tile.strokeBorder(Theme.hairline, lineWidth: 1))
