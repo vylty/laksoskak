@@ -1,6 +1,6 @@
 //
 //  LCAppearanceView.swift
-//  LC-COMBINED: looks, colors, wallpaper, cards, layout and icons.
+//  LC-COMBINED: looks, colors, wallpaper, cards and icons, one tab each.
 //
 
 import SwiftUI
@@ -24,7 +24,12 @@ private struct LCLook: Identifiable {
     ]
 }
 
+private enum LCAppearanceTab: String, CaseIterable {
+    case looks = "Looks", colors = "Colors", wallpaper = "Wallpaper", cards = "Cards", icons = "Icons"
+}
+
 struct LCAppearanceView: View {
+    @State private var tab = LCAppearanceTab.looks
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
     @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
@@ -44,13 +49,31 @@ struct LCAppearanceView: View {
             } header: {
                 Text("Preview")
             }
-            looks
-            colors
-            wallpaper
-            cards
-            layout
-            icons
-            share
+            Section {
+                Picker("Section", selection: $tab) {
+                    ForEach(LCAppearanceTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            switch tab {
+            case .looks:
+                looks
+                share
+            case .colors:
+                colors
+            case .wallpaper:
+                wallpaper
+            case .cards:
+                cards
+                text
+                layout
+            case .icons:
+                icons
+                appShape
+                tabBar
+            }
         }
         .lcWallpaper()
         .navigationTitle("Appearance")
@@ -148,6 +171,15 @@ struct LCAppearanceView: View {
             slider("Card opacity", $style.data.cardOpacity, 0.3...1)
             Toggle("Glow", isOn: $style.data.glow)
             Toggle("lc.settings.dynamicColors".loc, isOn: $dynamicColors)
+        } header: {
+            Text("Card look")
+        } footer: {
+            Text("Turn off dynamic colors to paint the cards with your theme instead of each icon's color.")
+        }
+    }
+
+    private var text: some View {
+        Section {
             picker("Font", $style.data.font, \.name)
             picker("Button shape", $style.data.buttonShape, \.name)
             HStack {
@@ -158,9 +190,7 @@ struct LCAppearanceView: View {
                     .multilineTextAlignment(.trailing)
             }
         } header: {
-            Text("App cards")
-        } footer: {
-            Text("Turn off dynamic colors to paint the cards with your theme instead of each icon's color.")
+            Text("Text and button")
         }
     }
 
@@ -191,21 +221,35 @@ struct LCAppearanceView: View {
                            [.white, Color(hue: tintPart(hue: true).wrappedValue, saturation: 0.65, brightness: 0.93)])
                 ColorPicker("Icon tint", selection: color(\.iconTint), supportsOpacity: false)
             }
+        } header: {
+            Text("Icon color")
+        } footer: {
+            Text("To give one app your own icon, long press it in My Apps and choose Change icon.")
+        }
+    }
+
+    private var appShape: some View {
+        Section {
             picker("Icon shape", $style.data.iconShape, \.name)
             slider("Icon size", $style.data.iconSize, 44...72)
+            if #available(iOS 18.0, *) {
+                Toggle("lc.settings.darkModeIcon".loc, isOn: $darkModeIcon)
+            }
+        } header: {
+            Text("Shape and size")
+        }
+    }
+
+    private var tabBar: some View {
+        Section {
             Picker("Tab bar icons", selection: $style.data.tabIcons) {
                 ForEach(LCTabIcons.allCases) { pack in
                     Label(pack.name, systemImage: pack.symbols[1]).tag(pack)
                 }
             }
             Button { editingTabs = true } label: { Label("Edit tabs", systemImage: "arrow.up.arrow.down") }
-            if #available(iOS 18.0, *) {
-                Toggle("lc.settings.darkModeIcon".loc, isOn: $darkModeIcon)
-            }
         } header: {
-            Text("Icons")
-        } footer: {
-            Text("To give one app your own icon, long press it in My Apps and choose Change icon.")
+            Text("Bottom bar")
         }
     }
 
