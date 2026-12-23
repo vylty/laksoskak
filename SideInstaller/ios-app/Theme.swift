@@ -8,11 +8,10 @@ struct LCMirrorStyle: Decodable, Sendable {
     var tabIcons = "standard", colorMode = "system"
     var animateWallpaper = true, glow = false
     var zoom: Double?
-    var iconStyle: String?, iconTint: String?, iconTexture: String?
+    var iconStyle: String?, iconTint: String?
 
     var iconLook: LCIconLook {
-        LCIconLook(look: iconStyle ?? "original", tint: iconTint ?? "8E5BFF", texture: iconTexture ?? "none",
-                   colors: [Self.color(color1), Self.color(color2)])
+        LCIconLook(look: iconStyle ?? "original", tint: iconTint ?? "8E5BFF")
     }
 
     var colorScheme: ColorScheme? {

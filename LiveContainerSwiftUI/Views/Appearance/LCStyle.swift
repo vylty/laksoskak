@@ -117,12 +117,6 @@ enum LCIconColor: String, Codable, CaseIterable, Identifiable {
     var name: String { rawValue.capitalized }
 }
 
-enum LCIconTexture: String, Codable, CaseIterable, Identifiable {
-    case none, gloss, grain, stripes, dots, gradient
-    var id: String { rawValue }
-    var name: String { rawValue.capitalized }
-}
-
 struct LCStyleData: Codable, Equatable {
     var color1 = "8E5BFF"
     var color2 = "FF5CA8"
@@ -134,7 +128,6 @@ struct LCStyleData: Codable, Equatable {
     var zoom: Double = 1
     var iconStyle = LCIconColor.original
     var iconTint = "8E5BFF"
-    var iconTexture = LCIconTexture.none
     var card = LCCardStyle.soft
     var cardRadius: Double = 22
     var cardOpacity: Double = 1
@@ -248,8 +241,7 @@ final class LCStyle: ObservableObject {
     }
 
     func iconLook(_ color: LCIconColor? = nil) -> LCIconLook {
-        LCIconLook(look: (color ?? data.iconStyle).rawValue, tint: data.iconTint,
-                   texture: data.iconTexture.rawValue, colors: [color1, color2])
+        LCIconLook(look: (color ?? data.iconStyle).rawValue, tint: data.iconTint)
     }
 
     var color1: Color { Color(lcHex: data.color1) }

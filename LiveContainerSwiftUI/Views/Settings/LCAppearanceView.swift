@@ -187,7 +187,6 @@ struct LCAppearanceView: View {
             if style.data.iconStyle == .tinted {
                 ColorPicker("Icon tint", selection: color(\.iconTint), supportsOpacity: false)
             }
-            picker("Icon texture", $style.data.iconTexture, \.name)
             picker("Icon shape", $style.data.iconShape, \.name)
             slider("Icon size", $style.data.iconSize, 44...72)
             Picker("Tab bar icons", selection: $style.data.tabIcons) {
