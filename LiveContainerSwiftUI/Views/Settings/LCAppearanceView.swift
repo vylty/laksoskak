@@ -216,9 +216,9 @@ struct LCAppearanceView: View {
             .padding(.vertical, 6)
             if style.data.iconStyle == .tinted {
                 tintSlider("Color", tintPart(hue: true),
-                           (0...10).map { Color(hue: Double($0) / 10.5, saturation: 0.7, brightness: 0.93) })
+                           (0...10).map { Color(hue: Double($0) / 10.5, saturation: 0.95, brightness: 0.95) })
                 tintSlider("Strength", tintPart(hue: false),
-                           [.white, Color(hue: tintPart(hue: true).wrappedValue, saturation: 0.65, brightness: 0.93)])
+                           [.white, Color(hue: tintPart(hue: true).wrappedValue, saturation: 0.95, brightness: 0.95)])
                 ColorPicker("Icon tint", selection: color(\.iconTint), supportsOpacity: false)
             }
         } header: {
