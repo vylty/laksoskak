@@ -103,6 +103,14 @@ struct LCIconLook: ViewModifier {
         }
         // Artwork with no plain background is shaded by brightness instead.
         var spread = 0.0
+        // How far the symbol stands out, so fainter background patterns stay faint.
+        var farthest = 0.3
+        for y in 0..<n {
+            for x in 0..<n {
+                let difference = rgb(x, y) - background(y)
+                farthest = max(farthest, ((difference * difference).sum() / 3).squareRoot())
+            }
+        }
         for y in 24..<(n - 24) {
             for x in edges {
                 let difference = rgb(x, y) - background(y)
@@ -135,7 +143,7 @@ struct LCIconLook: ViewModifier {
                 } else {
                     let difference = p - bg
                     let distance = ((difference * difference).sum() / 3).squareRoot()
-                    value = min(max((distance - 0.04) / 0.3, 0), 1) * (0.75 + 0.25 * min(distance / 0.7, 1))
+                    value = pow(min(max((distance - 0.04) / (farthest * 0.9 - 0.04), 0), 1), 1.2)
                 }
                 let i = (y * n + x) * 4
                 let out = (back + (glyph - back) * min(value, 1)) * Double(pixels[i + 3])

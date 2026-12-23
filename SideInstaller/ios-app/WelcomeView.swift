@@ -209,8 +209,7 @@ private struct TermsPage: View {
     /// The app's logo tile, the page's one picture.
     private var logo: some View {
         let tile = RoundedRectangle(cornerRadius: 96 * 23 / 86, style: .continuous)
-        return Image("AppLogo")
-            .logoArt()
+        return LogoArt(name: "AppLogo")
             .frame(width: 96, height: 96)
             .clipShape(tile)
             // The art's dark tile would melt into the page without it.

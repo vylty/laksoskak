@@ -870,12 +870,18 @@ struct BetaBadge: View {
     }
 }
 
-extension Image {
-    /// A logo tile's art, filling its frame: SideInstaller's own are the
-    /// `navy` patterns and a white glyph on a night-blue tile.
-    func logoArt() -> some View {
-        resizable()
+/// A logo tile's art, filling its frame: SideInstaller's own are the
+/// `navy` patterns and a white glyph on a night-blue tile.
+struct LogoArt: View {
+    let name: String
+
+    var body: some View {
+        // LC-COMBINED: follows the icon look
+        let look = (Theme.style ?? LCMirrorStyle()).iconLook
+        Image(uiImage: look.image(UIImage(named: name) ?? UIImage()))
+            .resizable()
             .scaledToFill()
+            .modifier(look)
     }
 }
 
@@ -940,8 +946,7 @@ struct BrandHeader<Accessory: View>: View {
     @ViewBuilder
     private var glyph: some View {
         if let image {
-            Image(image)
-                .logoArt()
+            LogoArt(name: image)
                 .clipShape(tile)
                 // The art's dark tile would melt into the page without it.
                 .overlay(tile.strokeBorder(Theme.hairline, lineWidth: 1))

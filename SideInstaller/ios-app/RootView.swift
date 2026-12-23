@@ -735,8 +735,7 @@ private struct ToolTile: View {
     @ViewBuilder
     private var glyph: some View {
         if let image {
-            Image(image)
-                .logoArt()
+            LogoArt(name: image)
         } else {
             ZStack {
                 Rectangle().fill(Theme.raised)
