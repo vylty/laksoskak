@@ -79,10 +79,10 @@ struct RootView: View {
         // `.tabItem`/`.tag` rather than iOS 18's `Tab`, to keep iOS 17.
         TabView(selection: tabSelection) {
             ContentView()
-                .tabItem { Label(L("Install"), systemImage: "square.and.arrow.down") }
+                .tabItem { Label(L("Install"), systemImage: Theme.style?.tabSymbol(0, "square.and.arrow.down") ?? "square.and.arrow.down") }
                 .tag(Page.install)
             MyAppsView(manager: appsManager)
-                .tabItem { Label(L("My apps"), systemImage: "square.grid.2x2") }
+                .tabItem { Label(L("My apps"), systemImage: Theme.style?.tabSymbol(1, "square.grid.2x2") ?? "square.grid.2x2") }
                 .tag(Page.myApps)
             ToolsView(pairingManager: pairingManager,
                       certManager: certManager,
@@ -92,10 +92,10 @@ struct RootView: View {
                       sideBySideManager: sideBySideManager,
                       sourcesManager: sourcesManager,
                       jitManager: jitManager)
-                .tabItem { Label(L("Tools"), systemImage: "wrench.and.screwdriver") }
+                .tabItem { Label(L("Tools"), systemImage: Theme.style?.tabSymbol(2, "wrench.and.screwdriver") ?? "wrench.and.screwdriver") }
                 .tag(Page.tools)
             AboutView()
-                .tabItem { Label(L("About"), systemImage: "info.circle") }
+                .tabItem { Label(L("About"), systemImage: Theme.style?.tabSymbol(3, "info.circle") ?? "info.circle") }
                 .tag(Page.about)
         }
         // A link's install or pairing file ends up on the Install tab, so its
@@ -133,7 +133,9 @@ struct RootView: View {
         // can show how many there are.
         .task { await sourcesManager.checkAtLaunch(apps: appsManager) }
         .tint(Theme.accent)
-        .preferredColorScheme(.dark)
+        // LC-COMBINED: font and light/dark follow LiveContainer
+        .fontDesign(Theme.style?.fontDesign)
+        .preferredColorScheme(Theme.style == nil ? .dark : Theme.style?.colorScheme)
         // A swipe down is a cancel; the sign-in closing it is not.
         .sheet(isPresented: Binding(
             get: { signInSheet != nil },

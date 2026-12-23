@@ -233,7 +233,7 @@ struct LCAppBanner : View {
                 ProgressView().progressViewStyle(.circular)
             }
         }
-        .padding()
+        .padding(.horizontal)
         .frame(idealWidth: 70)
         .frame(height: 32)
         .fixedSize()

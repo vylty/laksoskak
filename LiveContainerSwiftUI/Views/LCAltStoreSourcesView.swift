@@ -542,6 +542,8 @@ struct LCSourcesView: View {
             }
             .lcWallpaper()
             .navigationTitle("lc.tabView.sources".loc)
+            // LC-COMBINED: hidden until you pull down again at the top
+            .searchable(text: $searchContext.query, placement: .navigationBarDrawer(displayMode: .automatic))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if viewModel.isRefreshingAll {
@@ -606,13 +608,6 @@ struct LCSourcesView: View {
                         await handleAddSource(rawValue)
                     }
                 )
-            }
-        }
-        .apply {
-            if #available(iOS 19.0, *), SharedModel.isLiquidGlassSearchEnabled {
-                $0
-            } else {
-                $0.searchable(text: $searchContext.query)
             }
         }
         .onAppear {

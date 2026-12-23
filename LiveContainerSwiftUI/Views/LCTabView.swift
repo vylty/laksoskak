@@ -16,7 +16,6 @@ struct LCTabView: View {
     @State var crashReportShow = false
     @State var errorInfo = ""
     
-    @State var previousSelectedTab : LCTabIdentifier = .apps
     // LC-COMBINED: one-time welcome screen
     @State var showWelcome = LCWelcome.shouldShow
     // LC-COMBINED: color theme
@@ -46,63 +45,32 @@ struct LCTabView: View {
     
     var body: some View {
         Group {
-            if #available(iOS 19.0, *), SharedModel.isLiquidGlassSearchEnabled {
-                TabView(selection: $sharedModel.selectedTab) {
-                    if DataManager.shared.model.multiLCStatus != 2 {
-                        Tab("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0], value: LCTabIdentifier.sources) {
-                            sourcesView
-                        }
-                    }
-                    Tab("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1], value: LCTabIdentifier.apps) {
-                        appListView
-                    }
-                    if DataManager.shared.model.multiLCStatus != 2 {
-                        Tab("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2], value: LCTabIdentifier.tweaks) {
-                            LCTweaksView(tweakFolders: $tweakFolderNames)
-                        }
-                    }
-                    Tab("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3], value: LCTabIdentifier.settings) {
-                        LCSettingsView(appDataFolderNames: $appDataFolderNames)
-                    }
-                    Tab("Search".loc, systemImage: "magnifyingglass", value: LCTabIdentifier.search, role: .search) {
-                        if previousSelectedTab == .sources {
-                            sourcesView
-                                .searchable(text: $searchContextSource.query)
-                        } else {
-                            appListView
-                                .searchable(text: $searchContextAppList.query)
-                        }
-
-                    }
-                }
-            } else {
-                TabView(selection: $sharedModel.selectedTab) {
-                    if DataManager.shared.model.multiLCStatus != 2 {
-                        sourcesView
-                            .tabItem {
-                                Label("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0])
-                            }
-                            .tag(LCTabIdentifier.sources)
-                    }
-                    appListView
+            TabView(selection: $sharedModel.selectedTab) {
+                if DataManager.shared.model.multiLCStatus != 2 {
+                    sourcesView
                         .tabItem {
-                            Label("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1])
+                            Label("lc.tabView.sources".loc, systemImage: style.data.tabIcons.symbols[0])
                         }
-                        .tag(LCTabIdentifier.apps)
-                    if DataManager.shared.model.multiLCStatus != 2 {
-                        LCTweaksView(tweakFolders: $tweakFolderNames)
-                            .tabItem{
-                                Label("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2])
-                            }
-                            .tag(LCTabIdentifier.tweaks)
-                    }
-                    
-                    LCSettingsView(appDataFolderNames: $appDataFolderNames)
-                        .tabItem {
-                            Label("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3])
-                        }
-                        .tag(LCTabIdentifier.settings)
+                        .tag(LCTabIdentifier.sources)
                 }
+                if DataManager.shared.model.multiLCStatus != 2 {
+                    LCTweaksView(tweakFolders: $tweakFolderNames)
+                        .tabItem{
+                            Label("lc.tabView.tweaks".loc, systemImage: style.data.tabIcons.symbols[2])
+                        }
+                        .tag(LCTabIdentifier.tweaks)
+                }
+                
+                LCSettingsView(appDataFolderNames: $appDataFolderNames)
+                    .tabItem {
+                        Label("lc.tabView.settings".loc, systemImage: style.data.tabIcons.symbols[3])
+                    }
+                    .tag(LCTabIdentifier.settings)
+                appListView
+                    .tabItem {
+                        Label("lc.tabView.apps".loc, systemImage: style.data.tabIcons.symbols[1])
+                    }
+                    .tag(LCTabIdentifier.apps)
             }
         }
         .tint(theme.color) // LC-COMBINED
@@ -164,11 +132,6 @@ struct LCTabView: View {
                 if shouldToggleMainWindowOpen {
                     DataManager.shared.model.mainWindowOpened = false
                 }
-            }
-        }
-        .onChange(of: sharedModel.selectedTab) { newValue in
-            if newValue != LCTabIdentifier.search {
-                previousSelectedTab = newValue
             }
         }
         .onOpenURL { url in
