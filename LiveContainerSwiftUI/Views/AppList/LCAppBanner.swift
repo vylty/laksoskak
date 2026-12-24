@@ -43,6 +43,7 @@ struct LCAppBanner : View {
     // LC-COMBINED: customization
     @ObservedObject private var style = LCStyle.shared
     @State private var pickingIcon = false
+    @ObservedObject private var editMode = LCEditMode.shared
 
     @State private var mainColor : Color
     @State private var icon: UIImage
@@ -82,7 +83,12 @@ struct LCAppBanner : View {
             onCompletion: { result in
             
         })
-        .betterContextMenu(menuProvider: makeContextMenu)
+        // While editing there is no menu: a long press drags.
+        .betterContextMenu(menuProvider: makeContextMenu, enabled: { !LCEditMode.shared.apps })
+        .modifier(LCEditableApp(editing: editMode.apps, id: LCAppSortManager.shared.getUniqueIdentifier(for: model) ?? "",
+                                name: model.displayName, icon: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor),
+                                canRemove: !model.uiIsShared, angle: style.data.layout == .grid ? 1.8 : 0.6,
+                                remove: { Task { await uninstall() } }))
         .alert("lc.appBanner.confirmUninstallTitle".loc, isPresented: $appRemovalAlert.show) {
             Button(role: .destructive) {
                 appRemovalAlert.close(result: true)
@@ -371,6 +377,10 @@ struct LCAppBanner : View {
             })
         }
 
+        sectionChildren.append(UIAction(title: "Edit apps", image: UIImage(systemName: "square.grid.2x2")) { _ in
+            LCEditMode.shared.apps = true
+        })
+
         // Settings
         let settingsAction = UIAction(title: "lc.tabView.settings".loc, image: UIImage(systemName: "gear")) { _ in
             openSettings()
@@ -565,6 +575,56 @@ struct LCAppBanner : View {
 
 }
 
+
+/// The edit mode around one app: shake, minus badge and dragging.
+private struct LCEditableApp: ViewModifier {
+    let editing: Bool
+    let id: String
+    let name: String
+    let icon: UIImage
+    let canRemove: Bool
+    let angle: Double
+    let remove: () -> Void
+
+    func body(content: Content) -> some View {
+        dragging(content)
+            .overlay(alignment: .topLeading) {
+                if editing && canRemove {
+                    LCRemoveBadge(label: "Uninstall \(name)", action: remove).offset(x: -10, y: -10)
+                }
+            }
+            .modifier(LCJiggle(active: editing, angle: angle))
+    }
+
+    @ViewBuilder private func dragging(_ content: Content) -> some View {
+        if !editing {
+            content
+        } else if #available(iOS 16.0, *) {
+            // The icon follows the finger.
+            content.allowsHitTesting(false).contentShape(Rectangle())
+                .onDrag(lift) {
+                    Image(uiImage: icon).resizable().frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .onDrop(of: [UTType.text], delegate: drop)
+        } else {
+            content.allowsHitTesting(false).contentShape(Rectangle())
+                .onDrag(lift)
+                .onDrop(of: [UTType.text], delegate: drop)
+        }
+    }
+
+    private func lift() -> NSItemProvider {
+        LCEditMode.shared.dragged = id
+        return NSItemProvider(object: id as NSString)
+    }
+
+    private var drop: LCReorderDrop {
+        LCReorderDrop(target: id) { target in
+            if let dragged = LCEditMode.shared.dragged { LCAppSortManager.shared.move(dragged, to: target) }
+        }
+    }
+}
 
 /// Cards and tiles ease in as they scroll onto the screen.
 private struct LCScrollPop: ViewModifier {

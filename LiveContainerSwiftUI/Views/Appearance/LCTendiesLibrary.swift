@@ -9,10 +9,7 @@ import UniformTypeIdentifiers
 
 struct LCTendiesLibrary: View {
     @ObservedObject private var style = LCStyle.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     @State private var editing = false
-    @State private var wiggle = false
     @State private var dragged: String?
     @State private var picking = false
     @State private var renaming: LCTendiesItem?
@@ -24,7 +21,9 @@ struct LCTendiesLibrary: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 addTile
-                ForEach(style.tendies) { tile($0) }
+                ForEach(style.tendies) { item in
+                    tile(item).transition(.scale(scale: 0.1).combined(with: .opacity))
+                }
             }
             .padding()
             if !style.tendies.isEmpty {
@@ -38,11 +37,12 @@ struct LCTendiesLibrary: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if !style.tendies.isEmpty {
-                    Button(editing ? "Done" : "Edit") { editing.toggle() }
+                    Button { editing.toggle() } label: {
+                        if editing { Image(systemName: "checkmark").accessibilityLabel("Done") } else { Text("Edit") }
+                    }
                 }
             }
         }
-        .onChange(of: editing) { wiggle = $0 }
         // Any file: .tendies has no registered type.
         .betterFileImporter(isPresented: $picking, types: [.item], multiple: true, callback: { urls in
             let problems = urls.compactMap { url in
@@ -55,6 +55,15 @@ struct LCTendiesLibrary: View {
         .sheet(item: $renaming) { LCTendiesRename(item: $0) }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("lc.common.ok".loc) {}
+        }
+    }
+
+    private func move(to target: String) {
+        guard let dragged, dragged != target,
+              let from = style.tendies.firstIndex(where: { $0.id == dragged }),
+              let to = style.tendies.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            style.tendies.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
         }
     }
 
@@ -104,47 +113,20 @@ struct LCTendiesLibrary: View {
         }
         .overlay(alignment: .topLeading) {
             if editing {
-                Button { withAnimation { style.delete(item) } } label: {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.title2)
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, Color.red)
+                LCRemoveBadge(label: "Delete \(item.name)") {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { style.delete(item) }
                 }
-                .offset(x: -8, y: -8)
-                .accessibilityLabel("Delete \(item.name)")
+                .offset(x: -12, y: -12)
             }
         }
-        .rotationEffect(.degrees(editing && !reduceMotion ? (wiggle ? 1.6 : -1.6) : 0))
-        .animation(editing ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true) : .default, value: wiggle)
+        .modifier(LCJiggle(active: editing, angle: 1.6))
         // Lifting a tile starts edit mode, like holding an app on the Home Screen.
         .onDrag {
             editing = true
             dragged = item.id
             return NSItemProvider(object: item.id as NSString)
         }
-        .onDrop(of: [UTType.text], delegate: LCTendiesMove(target: item.id, dragged: $dragged))
-    }
-}
-
-private struct LCTendiesMove: DropDelegate {
-    let target: String
-    @Binding var dragged: String?
-
-    func dropEntered(info: DropInfo) {
-        let style = LCStyle.shared
-        guard let dragged, dragged != target,
-              let from = style.tendies.firstIndex(where: { $0.id == dragged }),
-              let to = style.tendies.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation {
-            style.tendies.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragged = nil
-        return true
+        .onDrop(of: [UTType.text], delegate: LCReorderDrop(target: item.id, move: move))
     }
 }
 
