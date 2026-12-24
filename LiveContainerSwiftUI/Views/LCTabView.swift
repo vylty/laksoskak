@@ -75,7 +75,10 @@ struct LCTabView: View {
             }
         }
         .tint(theme.color) // LC-COMBINED
-        .onAppear { style.applyColorMode() }
+        .onAppear {
+            style.applyColorMode()
+            LCFunnies.shared.updateListening()
+        }
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)
         // LC-COMBINED: shown only once, then never again

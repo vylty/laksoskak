@@ -44,6 +44,7 @@ struct LCAppBanner : View {
     @ObservedObject private var style = LCStyle.shared
     @State private var pickingIcon = false
     @ObservedObject private var editMode = LCEditMode.shared
+    @ObservedObject private var funnies = LCFunnies.shared
 
     @State private var mainColor : Color
     @State private var icon: UIImage
@@ -161,6 +162,9 @@ struct LCAppBanner : View {
             .frame(width: side, height: side)
             .modifier(style.iconLook())
             .clipShape(RoundedRectangle(cornerRadius: side * style.data.iconShape.radiusFactor, style: .continuous))
+            .background(LCIconAnchor(radius: side * style.data.iconShape.radiusFactor))
+            // Gone from the card while it floats around.
+            .opacity(funnies.floating ? 0 : 1)
     }
 
     @ViewBuilder private var badges: some View {

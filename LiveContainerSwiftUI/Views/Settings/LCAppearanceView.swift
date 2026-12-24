@@ -40,7 +40,7 @@ private struct LCTightSections: ViewModifier {
 }
 
 private enum LCAppearanceTab: String, CaseIterable {
-    case looks = "Looks", colors = "Colors", wallpaper = "Wallpaper", cards = "Cards", icons = "Icons"
+    case looks = "Looks", colors = "Colors", wallpaper = "Wallpaper", cards = "Cards", icons = "Icons", funnies = "Funnies"
 }
 
 struct LCAppearanceView: View {
@@ -53,6 +53,7 @@ struct LCAppearanceView: View {
     @State private var pickingWallpaper = false
     @State private var message: String?
     @State private var editingTabs = false
+    @AppStorage(LCFunnies.key, store: LCUtils.appGroupUserDefault) private var zeroGravity = false
 
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
@@ -64,11 +65,8 @@ struct LCAppearanceView: View {
                 Text("Preview")
             }
             Section {
-                Picker("Section", selection: $tab) {
-                    ForEach(LCAppearanceTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets())
+                tabChips
+                    .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
             switch tab {
@@ -87,6 +85,8 @@ struct LCAppearanceView: View {
                 icons
                 appShape
                 tabBar
+            case .funnies:
+                funnies
             }
         }
         .modifier(LCTightSections())
@@ -231,6 +231,38 @@ struct LCAppearanceView: View {
             Text("Icon color")
         } footer: {
             Text("To give one app your own icon, long press it in My Apps and choose Change icon.")
+        }
+    }
+
+    /// Six tabs don't fit a segmented control, so they scroll sideways.
+    private var tabChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LCAppearanceTab.allCases, id: \.self) { item in
+                    Button { tab = item } label: {
+                        Text(item.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .foregroundColor(tab == item ? Color(UIColor.systemBackground) : .primary)
+                            .background(Capsule().fill(Color.primary.opacity(tab == item ? 1 : 0.1)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tab == item ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private var funnies: some View {
+        Section {
+            Toggle("Zero gravity", isOn: $zeroGravity)
+                .onChange(of: zeroGravity) { _ in LCFunnies.shared.updateListening() }
+            Button { LCFunnies.shared.float() } label: { Label("Try it now", systemImage: "sparkles") }
+        } header: {
+            Text("Funnies")
+        } footer: {
+            Text("Shake your phone and the app icons come loose. Tilt to move them, drag to throw them. Shake again or tap Stop to put them back.")
         }
     }
 
