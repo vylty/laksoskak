@@ -177,6 +177,12 @@ struct LCStyleData: Codable, Equatable {
     }
 }
 
+struct LCTendiesItem: Codable, Identifiable, Equatable {
+    var id = UUID().uuidString
+    var name: String
+    var zoom = 1.0
+}
+
 final class LCStyle: ObservableObject {
     static let shared = LCStyle()
     private static let key = "LCStyleData"
@@ -186,12 +192,77 @@ final class LCStyle: ObservableObject {
 
     @Published var data: LCStyleData { didSet { save() } }
     @Published private(set) var wallpaperImage: UIImage?
-    /// Bumped when a new .tendies is imported, so the wallpaper reloads.
+    /// Bumped when the .tendies in use changes, so the wallpaper reloads.
     @Published private(set) var tendiesVersion = 0
     static let tendiesFolder = LCPath.docPath.appendingPathComponent("LCAppearance/tendies")
     var hasTendies: Bool { FileManager.default.fileExists(atPath: Self.tendiesFolder.path) }
 
-    /// Returns what went wrong, or nil.
+    /// Every imported wallpaper, in grid order. The one in use is copied to `tendiesFolder`.
+    @Published var tendies: [LCTendiesItem] = [] { didSet { saveTendiesList() } }
+    @Published private(set) var activeTendies = LCUtils.appGroupUserDefault.string(forKey: "LCTendiesActive") {
+        didSet { LCUtils.appGroupUserDefault.set(activeTendies, forKey: "LCTendiesActive") }
+    }
+    private static let libraryFolder = LCPath.docPath.appendingPathComponent("LCAppearance/tendiesLibrary")
+    private static var libraryList: URL { libraryFolder.appendingPathComponent("list.json") }
+
+    func tendiesFolder(of item: LCTendiesItem) -> URL { Self.libraryFolder.appendingPathComponent(item.id) }
+
+    private func saveTendiesList() {
+        try? JSONEncoder().encode(tendies).write(to: Self.libraryList, options: .atomic)
+    }
+
+    private func loadTendiesList() {
+        let fm = FileManager.default
+        if let saved = try? Data(contentsOf: Self.libraryList),
+           let list = try? JSONDecoder().decode([LCTendiesItem].self, from: saved) {
+            tendies = list
+        } else if hasTendies, !fm.fileExists(atPath: Self.libraryList.path) {
+            // The wallpaper imported before there was a library becomes its first entry.
+            let item = LCTendiesItem(name: "My wallpaper")
+            try? fm.createDirectory(at: Self.libraryFolder, withIntermediateDirectories: true)
+            guard (try? fm.copyItem(at: Self.tendiesFolder, to: tendiesFolder(of: item))) != nil else { return }
+            tendies = [item]
+            activeTendies = item.id
+        }
+    }
+
+    /// Makes `item` the wallpaper. Returns what went wrong, or nil.
+    @discardableResult
+    func use(_ item: LCTendiesItem) -> String? {
+        let fm = FileManager.default
+        let copy = Self.folder.appendingPathComponent("tendies-new")
+        do {
+            try? fm.removeItem(at: copy)
+            try fm.copyItem(at: tendiesFolder(of: item), to: copy)
+            try? fm.removeItem(at: Self.tendiesFolder)
+            try fm.moveItem(at: copy, to: Self.tendiesFolder)
+        } catch {
+            return error.localizedDescription
+        }
+        // Each wallpaper keeps its own zoom.
+        if let old = tendies.firstIndex(where: { $0.id == activeTendies }) { tendies[old].zoom = data.zoom }
+        activeTendies = item.id
+        UserDefaults.standard.removeObject(forKey: LCTendies.View.guardKey)
+        LCTendies.View.crashedFolder = nil
+        tendiesVersion += 1
+        var d = data
+        d.zoom = tendies.first { $0.id == item.id }?.zoom ?? 1
+        d.wallpaper = .tendies
+        data = d
+        return nil
+    }
+
+    func delete(_ item: LCTendiesItem) {
+        try? FileManager.default.removeItem(at: tendiesFolder(of: item))
+        tendies.removeAll { $0.id == item.id }
+        guard activeTendies == item.id else { return }
+        activeTendies = nil
+        try? FileManager.default.removeItem(at: Self.tendiesFolder)
+        tendiesVersion += 1
+        if data.wallpaper == .tendies { data.wallpaper = .none }
+    }
+
+    /// Adds a .tendies to the library and uses it. Returns what went wrong, or nil.
     func importTendies(_ file: URL) -> String? {
         let fm = FileManager.default
         let staging = fm.temporaryDirectory.appendingPathComponent("tendies-" + UUID().uuidString)
@@ -204,23 +275,14 @@ final class LCStyle: ObservableObject {
             guard !LCTendies.bundles(in: staging).isEmpty else {
                 return "This one has no animation layers (a video, or a pointer to a built-in Apple wallpaper), so it can't play here."
             }
-            try fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-            try? fm.removeItem(at: Self.tendiesFolder)
-            try fm.moveItem(at: staging, to: Self.tendiesFolder)
+            let item = LCTendiesItem(name: file.deletingPathExtension().lastPathComponent)
+            try fm.createDirectory(at: Self.libraryFolder, withIntermediateDirectories: true)
+            try fm.moveItem(at: staging, to: tendiesFolder(of: item))
+            tendies.append(item)
+            return use(item)
         } catch {
             return error.localizedDescription
         }
-        UserDefaults.standard.removeObject(forKey: LCTendies.View.guardKey)
-        LCTendies.View.crashedFolder = nil
-        tendiesVersion += 1
-        data.wallpaper = .tendies
-        return nil
-    }
-
-    func removeTendies() {
-        try? FileManager.default.removeItem(at: Self.tendiesFolder)
-        tendiesVersion += 1
-        if data.wallpaper == .tendies { data.wallpaper = .none }
     }
 
     /// Bumped when a custom app icon changes, so cards reload.
@@ -233,6 +295,7 @@ final class LCStyle: ObservableObject {
         let saved = LCUtils.appGroupUserDefault.data(forKey: Self.key)
         data = saved.flatMap(LCStyleData.decode) ?? LCStyleData()
         wallpaperImage = UIImage(contentsOfFile: Self.wallpaperURL.path)
+        loadTendiesList()
     }
 
     private func save() {

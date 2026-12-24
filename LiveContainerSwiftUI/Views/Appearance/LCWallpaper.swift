@@ -72,9 +72,10 @@ struct LCWallpaperView: View {
     }
 }
 
-private struct LCTendiesWallpaper: UIViewRepresentable {
+struct LCTendiesWallpaper: UIViewRepresentable {
+    var folder = LCStyle.tendiesFolder
     var zoom: Double
-    func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: LCStyle.tendiesFolder) }
+    func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: folder) }
     func updateUIView(_ view: LCTendies.View, context: Context) { view.zoom = zoom }
 }
 
