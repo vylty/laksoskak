@@ -92,14 +92,30 @@ private struct LCWallpaperModifier: ViewModifier {
                 // No blur over the top of a wallpaper.
                 .scrollEdgeEffectHidden(!plain, for: .top)
                 .toolbarBackground(plain ? .automatic : .hidden, for: .navigationBar)
+                .overlay(alignment: .top) { if !plain { topFade } }
         } else if #available(iOS 16.0, *) {
             content
                 .scrollContentBackground(plain ? .automatic : .hidden)
                 .background(LCWallpaperView())
                 .toolbarBackground(plain ? .automatic : .hidden, for: .navigationBar)
+                .overlay(alignment: .top) { if !plain { topFade } }
         } else {
             content.background(LCWallpaperView())
         }
+    }
+
+    /// A soft shade behind the title, so scrolled text doesn't run into it. Not a blur.
+    private var topFade: some View {
+        GeometryReader { area in
+            let top = area.safeAreaInsets.top
+            LinearGradient(stops: [.init(color: Color(UIColor.systemBackground), location: 0),
+                                   .init(color: Color(UIColor.systemBackground).opacity(0.85), location: 0.65),
+                                   .init(color: Color(UIColor.systemBackground).opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: top + 8)
+                .offset(y: -top)
+        }
+        .allowsHitTesting(false)
     }
 }
 

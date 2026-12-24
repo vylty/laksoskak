@@ -73,6 +73,7 @@ struct LCAppBanner : View {
                 row
             }
         }
+        .modifier(LCScrollPop())
         .fileExporter(
             isPresented: $saveIconExporterShow,
             document: saveIconFile,
@@ -564,6 +565,23 @@ struct LCAppBanner : View {
 
 }
 
+
+/// Cards and tiles ease in as they scroll onto the screen.
+private struct LCScrollPop: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            let still = reduceMotion
+            content.scrollTransition { view, phase in
+                view.opacity(phase.isIdentity || still ? 1 : 0.35)
+                    .scaleEffect(phase.isIdentity || still ? 1 : 0.9)
+            }
+        } else {
+            content
+        }
+    }
+}
 
 struct LCAppSkeletonBanner: View {
     var body: some View {

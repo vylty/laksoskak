@@ -21,7 +21,22 @@ private struct LCLook: Identifiable {
         LCLook(id: "Neon", color1: "B517FF", color2: "00E5FF", wallpaper: .aurora, card: .outline, font: .mono),
         LCLook(id: "Matcha", color1: "5C9E5A", color2: "C2B45A", wallpaper: .gradient, card: .soft, font: .serif),
         LCLook(id: "Candy", color1: "FF5CA8", color2: "8E7BFF", wallpaper: .aurora, card: .gradient, font: .rounded),
+        LCLook(id: "Midnight", color1: "4F5BFF", color2: "1B1F5E", wallpaper: .aurora, card: .glass),
+        LCLook(id: "Lava", color1: "FF3B30", color2: "FF9F0A", wallpaper: .gradient, card: .gradient, font: .rounded),
+        LCLook(id: "Ice", color1: "7FD8FF", color2: "B9C6FF", wallpaper: .aurora, card: .soft),
+        LCLook(id: "Gold", color1: "D4A017", color2: "6B4E00", wallpaper: .gradient, card: .outline, font: .serif),
     ]
+}
+
+/// Less air between the preview, the tabs and their settings.
+private struct LCTightSections: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.listSectionSpacing(.compact)
+        } else {
+            content
+        }
+    }
 }
 
 private enum LCAppearanceTab: String, CaseIterable {
@@ -74,6 +89,7 @@ struct LCAppearanceView: View {
                 tabBar
             }
         }
+        .modifier(LCTightSections())
         .lcWallpaper()
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)

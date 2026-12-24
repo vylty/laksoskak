@@ -59,8 +59,13 @@ enum LCTendies {
     final class View: UIView {
         static let guardKey = "LCTendiesLoading"
         /// Left over from an earlier run that died while loading. Read once, so the tabs'
-        /// views don't mistake each other's loading for a crash.
-        static var crashedFolder = UserDefaults.standard.string(forKey: guardKey)
+        /// views don't mistake each other's loading for a crash, and forgotten, so the
+        /// wallpaper is tried again on the next launch.
+        static var crashedFolder: String? = {
+            let folder = UserDefaults.standard.string(forKey: guardKey)
+            UserDefaults.standard.removeObject(forKey: guardKey)
+            return folder
+        }()
         private var covered = CGSize.zero
         /// The user's own zoom, on top of the automatic fit.
         var zoom: CGFloat = 1 { didSet { setNeedsLayout() } }
@@ -114,7 +119,7 @@ enum LCTendies {
             }
             holders.forEach(Self.showFirstFrames)
             covered = Self.artSize(holders)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { defaults.removeObject(forKey: Self.guardKey) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { defaults.removeObject(forKey: Self.guardKey) }
             setNeedsLayout()
         }
 
