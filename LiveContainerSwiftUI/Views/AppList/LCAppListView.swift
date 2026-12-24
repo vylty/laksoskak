@@ -233,7 +233,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             .navigationTitle("lc.appList.myApps".loc)
             // LC-COMBINED: hidden until you pull down again at the top
             .searchable(text: $searchContext.query, placement: .navigationBarDrawer(displayMode: .automatic))
+            .onDisappear { editMode.apps = false }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if editMode.apps {
+                        Button { editMode.apps = false } label: { Image(systemName: "checkmark") }
+                            .accessibilityLabel("Done")
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     if sharedModel.multiLCStatus != 2 {
                         if !installprogressVisible {
@@ -306,7 +313,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             }
                         }
                         .onChange(of: sharedAppSortManager.appSortType) { newValue in
-                            if sharedAppSortManager.appSortType == .custom {
+                            // Dragging in edit mode switches to custom without this sheet.
+                            if sharedAppSortManager.appSortType == .custom && !editMode.apps {
                                 customSortViewPresent = true
                             }
                         }
