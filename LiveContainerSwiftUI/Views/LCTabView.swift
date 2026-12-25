@@ -78,6 +78,7 @@ struct LCTabView: View {
         .onAppear {
             style.applyColorMode()
             LCFunnies.shared.updateListening()
+            LCPet.shared.refresh()
         }
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)

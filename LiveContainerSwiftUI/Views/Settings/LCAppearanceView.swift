@@ -55,6 +55,10 @@ struct LCAppearanceView: View {
     @State private var editingTabs = false
     @AppStorage(LCFunnies.key, store: LCUtils.appGroupUserDefault) private var zeroGravity = false
 
+    @AppStorage(LCPet.key, store: LCUtils.appGroupUserDefault) private var petEnabled = false
+    @ObservedObject private var pet = LCPet.shared
+    @State private var pickingPet = false
+
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
     var body: some View {
@@ -254,7 +258,23 @@ struct LCAppearanceView: View {
         }
     }
 
-    private var funnies: some View {
+    @ViewBuilder private var funnies: some View {
+        Section {
+            Toggle("Pet", isOn: $petEnabled)
+                .onChange(of: petEnabled) { _ in pet.refresh() }
+            Button { pickingPet = true } label: { Label("Use my own picture", systemImage: "photo") }
+                .sheet(isPresented: $pickingPet) {
+                    LCImagePicker { pet.setImage($0) }
+                }
+            if pet.image != nil {
+                Button("Bring Pip back") { pet.setImage(nil) }
+            }
+        } header: {
+            Text("Pet")
+        } footer: {
+            Text("Pip walks and hops around LiveContainer. Drag to pick up and throw, tap to pet. A PNG with a clear background looks best.")
+        }
+
         Section {
             Toggle("Zero gravity", isOn: $zeroGravity)
                 .onChange(of: zeroGravity) { _ in LCFunnies.shared.updateListening() }
