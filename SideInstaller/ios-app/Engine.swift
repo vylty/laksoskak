@@ -3257,6 +3257,14 @@ final class Engine {
                 return
             }
             pendingLink = link
+            // Run from Shortcuts a moment ago: that was the go-ahead.
+            if link == .refreshAll, UserDefaults.standard.bool(forKey: SetupView.acceptedTermsKey),
+               let asked = Theme.shared?.object(forKey: "LCRefreshAllShortcutDate") as? Date,
+               Date().timeIntervalSince(asked) < 60 {
+                Theme.shared?.removeObject(forKey: "LCRefreshAllShortcutDate")
+                answerLink(true)
+                return
+            }
             log("Link: \(link.logDescription). \(isRunning ? "It asks once this install ends." : "Waiting for the go-ahead.")")
         }
     }

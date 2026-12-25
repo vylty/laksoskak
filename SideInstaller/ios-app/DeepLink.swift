@@ -14,8 +14,8 @@ enum DeepLink: Hashable {
     /// a signing certificate and its private key to sign with. SideStore sends
     /// its own when asked with `sidestore://certificate?callback_template=`.
     case certificate(LinkedCertificate)
-    /// `sideinstaller://refreshAll`: refresh every sideloaded app. Used by
-    /// LiveContainer's Settings.
+    /// `sideinstaller://refreshAll`: refresh every sideloaded app. Used by the
+    /// Refresh All Apps action in Shortcuts.
     case refreshAll
 
     /// The scheme registered in Info.plist.

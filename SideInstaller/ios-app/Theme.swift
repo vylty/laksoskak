@@ -66,7 +66,7 @@ enum Theme {
     private enum Role { case page, card, raised, ice, muted, navy, blue, accent }
 
     /// Read once: switching to SideInstaller relaunches the process.
-    private static let shared: UserDefaults? = {
+    static let shared: UserDefaults? = {
         let selector = NSSelectorFromString("lcSharedDefaults")
         let defaults = UserDefaults.self as AnyObject
         guard LiveContainerHost.isActive, defaults.responds(to: selector)

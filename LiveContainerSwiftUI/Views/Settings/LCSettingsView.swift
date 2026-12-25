@@ -270,17 +270,6 @@ struct LCSettingsView: View {
                     }
                 }
                 
-                // LC-COMBINED: opens SideInstaller, which asks before refreshing.
-                if UserDefaults.sideInstallerExist() {
-                    Section {
-                        Button {
-                            LCUtils.openSideInstaller(urlStr: "sideinstaller://refreshAll")
-                        } label: {
-                            Label("Refresh All Apps", systemImage: "arrow.clockwise")
-                        }
-                    }
-                }
-
                 // LC-COMBINED: Vylty Labs, and credit for the bundled SideInstaller
                 Section {
                     HStack {
