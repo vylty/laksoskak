@@ -101,7 +101,7 @@ struct RootView: View {
         // A link's install or pairing file ends up on the Install tab, so its
         // popup comes up over that.
         .onChange(of: engine.pendingLink) { _, link in
-            if link != nil { page = .install }
+            if let link { page = link == .refreshAll ? .myApps : .install }
         }
         // A certificate a link brought is checked and imported by the same
         // manager as the Certificates page.

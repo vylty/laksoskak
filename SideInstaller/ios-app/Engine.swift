@@ -3284,6 +3284,15 @@ final class Engine {
             }
         case .certificate(let cert):
             certificateToImport = CertificateImport(certificate: cert, retryInstall: false)
+        case .refreshAll:
+            Task { @MainActor in
+                do {
+                    _ = try await SideloadedAppsManager.shared.refreshForShortcut()
+                } catch {
+                    lastError = error.localizedDescription
+                    log("⛔️ Refresh all: \(error.localizedDescription)")
+                }
+            }
         }
     }
 

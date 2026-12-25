@@ -1251,6 +1251,17 @@ struct InstallPopup: View {
                     linkButtons(L("Use it"), systemImage: "checkmark.seal")
                 }
             }
+        case .refreshAll:
+            PopupCard(title: L("Refresh all apps?"), systemImage: "arrow.triangle.2.circlepath",
+                      tint: Theme.accent, onClose: close) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(L("Apps on a free Apple ID last seven days. Refreshing one starts its seven days again."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    linkButtons(L("Refresh all"), systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
         }
     }
 

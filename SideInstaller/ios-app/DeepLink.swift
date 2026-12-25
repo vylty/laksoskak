@@ -14,6 +14,9 @@ enum DeepLink: Hashable {
     /// a signing certificate and its private key to sign with. SideStore sends
     /// its own when asked with `sidestore://certificate?callback_template=`.
     case certificate(LinkedCertificate)
+    /// `sideinstaller://refreshAll`: refresh every sideloaded app. Used by
+    /// LiveContainer's Settings.
+    case refreshAll
 
     /// The scheme registered in Info.plist.
     static let scheme = "sideinstaller"
@@ -54,6 +57,9 @@ enum DeepLink: Hashable {
         }
 
         switch action {
+        case "refreshall":
+            return .link(.refreshAll)
+
         case "install":
             guard let raw = query["url"], let link = Engine.downloadLink(raw) else {
                 return .invalid(L("That install link has no .ipa in it. It needs ?url= followed by the https:// address the .ipa downloads from."))
@@ -103,6 +109,8 @@ enum DeepLink: Hashable {
     /// One line for the log, without the pairing file's contents.
     var logDescription: String {
         switch self {
+        case .refreshAll:
+            return "refresh all"
         case .install(let url):
             return "install \(url.absoluteString)"
         case .pairingFile(let file):
