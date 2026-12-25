@@ -1,5 +1,56 @@
 import SwiftUI
 
+// LC-COMBINED: LiveContainer's appearance settings; keep in step with LCStyle.swift.
+struct LCMirrorStyle: Decodable, Sendable {
+    var color1 = "8E5BFF", color2 = "FF5CA8"
+    var angle = 45.0, blur = 0.0, dim = 0.25, cardRadius = 22.0, cardOpacity = 1.0
+    var wallpaper = "none", card = "soft", font = "standard", buttonShape = "pill"
+    var tabIcons = "standard", colorMode = "system"
+    var animateWallpaper = true, glow = false
+    var zoom: Double?
+    var iconStyle: String?, iconTint: String?
+
+    var iconLook: LCIconLook {
+        LCIconLook(look: iconStyle ?? "original", tint: iconTint ?? "8E5BFF")
+    }
+
+    var colorScheme: ColorScheme? {
+        colorMode == "light" ? .light : colorMode == "dark" ? .dark : nil
+    }
+
+    var fontDesign: Font.Design {
+        switch font {
+        case "rounded": .rounded
+        case "serif": .serif
+        case "mono": .monospaced
+        default: .default
+        }
+    }
+
+    /// The LiveContainer tab pack's symbol at `index`, or SideInstaller's own.
+    func tabSymbol(_ index: Int, _ original: String) -> String {
+        let packs = ["playful": ["sparkles", "square.grid.2x2.fill", "wand.and.stars", "slider.horizontal.3"],
+                     "shapes": ["circle.fill", "square.fill", "triangle.fill", "hexagon.fill"],
+                     "gamer": ["cart.fill", "gamecontroller.fill", "bolt.fill", "cpu"],
+                     "space": ["globe", "moon.stars.fill", "flame.fill", "gear"]]
+        return packs[tabIcons]?[index] ?? original
+    }
+
+    static func color(_ hex: String) -> Color {
+        let v = UInt32(hex, radix: 16) ?? 0x8E5BFF
+        return Color(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255,
+                     blue: Double(v & 255) / 255)
+    }
+
+    var gradient: LinearGradient {
+        let r = angle * .pi / 180
+        let x = cos(r) / 2, y = sin(r) / 2
+        return LinearGradient(colors: [Self.color(color1), Self.color(color2)],
+                              startPoint: UnitPoint(x: 0.5 - x, y: 0.5 - y),
+                              endPoint: UnitPoint(x: 0.5 + x, y: 0.5 + y))
+    }
+}
+
 /// The app's shared visual language: a ramp of night blues, three blues
 /// with a job each, and the cards, buttons and headers every screen is
 /// composed from.
@@ -15,14 +66,29 @@ enum Theme {
     private enum Role { case page, card, raised, ice, muted, navy, blue, accent }
 
     /// Read once: switching to SideInstaller relaunches the process.
-    private static let picked: String = {
+    private static let shared: UserDefaults? = {
         let selector = NSSelectorFromString("lcSharedDefaults")
         let defaults = UserDefaults.self as AnyObject
-        guard LiveContainerHost.isActive, defaults.responds(to: selector),
-              let shared = defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
-        else { return "" }
-        return shared.string(forKey: "LCThemeColor") ?? ""
+        guard LiveContainerHost.isActive, defaults.responds(to: selector)
+        else { return nil }
+        return defaults.perform(selector)?.takeUnretainedValue() as? UserDefaults
     }()
+
+    private static let picked = shared?.string(forKey: "LCThemeColor") ?? ""
+
+    /// Nil until something in LiveContainer's Appearance changes, which keeps the original look.
+    static let style: LCMirrorStyle? = {
+        if let data = shared?.data(forKey: "LCStyleData"),
+           let saved = try? JSONDecoder().decode(LCMirrorStyle.self, from: data) {
+            return saved
+        }
+        return picked.isEmpty || picked == "original" ? nil : LCMirrorStyle()
+    }()
+
+    private static func adaptive(_ dark: Color, light: UIColor) -> Color {
+        guard style != nil else { return dark }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : light })
+    }
 
     /// Accent and fill per theme; keep in step with LiveContainer's LCTheme.
     private static let palettes: [String: (accent: (Int, Int, Int), fill: (Int, Int, Int))] = [
@@ -44,7 +110,14 @@ enum Theme {
         func color(_ r: Double, _ g: Double, _ b: Double) -> Color {
             Color(red: r / 255, green: g / 255, blue: b / 255)
         }
-        guard let palette = palettes[picked] else {
+        var chosen = palettes[picked]
+        // No saved color yet means LiveContainer is showing its default custom color.
+        if picked == "custom",
+           let v = UInt32(shared?.string(forKey: "LCThemeCustomColor") ?? "8E5BFF", radix: 16) {
+            let c = (Int((v >> 16) & 255), Int((v >> 8) & 255), Int(v & 255))
+            chosen = (c, (c.0 * 3 / 5, c.1 * 3 / 5, c.2 * 3 / 5))
+        }
+        guard let palette = chosen else {
             return color(Double(original.0), Double(original.1), Double(original.2))
         }
         let a = (Double(palette.accent.0), Double(palette.accent.1), Double(palette.accent.2))
@@ -71,14 +144,14 @@ enum Theme {
 
     /// The page behind everything: a navy so deep it reads as black until a
     /// card sits on it.
-    static let page = themed(.page, (5, 11, 24))
+    static let page = adaptive(style == nil ? themed(.page, (5, 11, 24)) : .black, light: .systemBackground)
     /// A card on the page.
-    static let card = themed(.card, (13, 21, 36))
+    static let card = adaptive(themed(.card, (13, 21, 36)), light: .secondarySystemBackground)
     /// One step above a card: popups, which float over the dimmed app.
-    static let raised = themed(.raised, (20, 30, 49))
+    static let raised = adaptive(themed(.raised, (20, 30, 49)), light: .secondarySystemBackground)
     /// The pale blue that controls and edges are drawn in, faintly, so they
     /// stay in the ramp's hue instead of greying it.
-    static let ice = themed(.ice, (185, 211, 249))
+    static let ice = adaptive(themed(.ice, (185, 211, 249)), light: .label)
     /// A control's fill, a step up from whatever it sits on.
     static let control = ice.opacity(0.07)
     /// The edge of a card or control.
@@ -94,7 +167,8 @@ enum Theme {
     static let navy = themed(.navy, (9, 50, 143))
     /// The filled blue: the main button and a ticked box. White on it reads
     /// at 4.8:1.
-    static let blue = themed(.blue, (38, 105, 237))
+    static let blue = style == nil || picked == "black" || picked.isEmpty || picked == "original"
+        ? themed(.blue, (38, 105, 237)) : accent
     /// The light blue drawn on the dark: progress, the selection, links and
     /// a card's label icon. At least 6:1 on every surface above.
     static let accent = themed(.accent, (96, 167, 253))
@@ -110,7 +184,7 @@ enum Theme {
     /// Corner radius of a control: a field, a button, a row.
     static let controlRadius: CGFloat = 12
     /// Corner radius of a card.
-    static let cardRadius: CGFloat = 20
+    static let cardRadius: CGFloat = style.map { CGFloat($0.cardRadius) } ?? 20
     /// Corner radius of a popup.
     static let popupRadius: CGFloat = 24
 
@@ -139,15 +213,94 @@ extension View {
 /// the top, where each page's logo tile and title sit, gone by the middle of
 /// a phone's screen. Still: nothing in it moves.
 struct AppBackground: View {
-    var body: some View {
-        Theme.page
-            .overlay(alignment: .top) {
-                EllipticalGradient(colors: [Theme.navy.opacity(0.4), Theme.navy.opacity(0)],
-                                   center: .top, startRadiusFraction: 0, endRadiusFraction: 1)
-                    .frame(height: 480)
-            }
-            .ignoresSafeArea()
+    // LC-COMBINED: same wallpapers as LiveContainer's LCWallpaperView
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drift = false
+
+    private static let photo: UIImage? = getenv("LC_HOME_PATH").flatMap {
+        UIImage(contentsOfFile: String(cString: $0) + "/Documents/LCAppearance/wallpaper.jpg")
     }
+
+    private var moving: Bool { Theme.style?.animateWallpaper == true && !reduceMotion }
+
+    var body: some View {
+        ZStack {
+            Theme.page
+            if let style = Theme.style {
+                wallpaper(style)
+            } else {
+                Color.clear.overlay(alignment: .top) {
+                    EllipticalGradient(colors: [Theme.navy.opacity(0.4), Theme.navy.opacity(0)],
+                                       center: .top, startRadiusFraction: 0, endRadiusFraction: 1)
+                        .frame(height: 480)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            guard moving else { return }
+            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true }
+        }
+    }
+
+    @ViewBuilder private func wallpaper(_ style: LCMirrorStyle) -> some View {
+        let color1 = LCMirrorStyle.color(style.color1), color2 = LCMirrorStyle.color(style.color2)
+        switch style.wallpaper {
+        case "gradient":
+            style.gradient.opacity(0.55).hueRotation(.degrees(moving && drift ? 35 : 0))
+        case "aurora":
+            GeometryReader { g in
+                ZStack {
+                    blob(color1, g.size, from: (-0.3, -0.3), to: (0.25, -0.1))
+                    blob(color2, g.size, from: (0.35, 0.05), to: (-0.25, 0.25))
+                    blob(color1, g.size, from: (0.1, 0.4), to: (0.35, 0.3))
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            }
+        case "photo":
+            if let image = Self.photo {
+                GeometryReader { g in
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height)
+                        .blur(radius: style.blur, opaque: true)
+                        .clipped()
+                }
+                Theme.page.opacity(style.dim)
+            }
+        case "tendies":
+            if let folder = Self.tendies {
+                Color.black
+                LCTendiesWallpaper(folder: folder, zoom: style.zoom ?? 1)
+                Theme.page.opacity(style.dim)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private static let tendies: URL? = getenv("LC_HOME_PATH").flatMap {
+        let folder = URL(fileURLWithPath: String(cString: $0) + "/Documents/LCAppearance/tendies")
+        return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
+    }
+
+    private func blob(_ color: Color, _ size: CGSize, from: (CGFloat, CGFloat), to: (CGFloat, CGFloat)) -> some View {
+        let p = moving && drift ? to : from
+        let side = max(size.width, size.height) * 0.8
+        return Circle()
+            .fill(RadialGradient(colors: [color.opacity(0.6), color.opacity(0)],
+                                 center: .center, startRadius: 0, endRadius: side / 2))
+            .frame(width: side, height: side)
+            .offset(x: p.0 * size.width, y: p.1 * size.height)
+    }
+}
+
+private struct LCTendiesWallpaper: UIViewRepresentable {
+    var folder: URL
+    var zoom: Double
+    func makeUIView(context: Context) -> LCTendies.View { LCTendies.View(folder: folder) }
+    func updateUIView(_ view: LCTendies.View, context: Context) { view.zoom = zoom }
 }
 
 // MARK: - Cards
@@ -173,8 +326,34 @@ private struct CardSurface<S: InsettableShape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(shape.fill(Theme.card.opacity(shown ? 1 : 0)))
-            .overlay(shape.strokeBorder(Theme.hairline.opacity(shown ? 1 : 0), lineWidth: 1))
+            .background(surface.opacity(shown ? 1 : 0))
+    }
+
+    // LC-COMBINED: same four card styles as LiveContainer's LCCardBackground
+    @ViewBuilder private var surface: some View {
+        if let style = Theme.style {
+            Group {
+                switch style.card {
+                case "gradient":
+                    shape.fill(style.gradient).overlay(shape.fill(Color.black.opacity(0.25)))
+                        .environment(\.colorScheme, .dark)
+                case "glass":
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.fill(Theme.accent.opacity(0.15)))
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                case "outline":
+                    shape.fill(Theme.page.opacity(0.65))
+                        .overlay(shape.strokeBorder(style.gradient, lineWidth: 2))
+                default:
+                    shape.fill(Theme.accent.opacity(0.25))
+                }
+            }
+            .opacity(style.cardOpacity)
+            .shadow(color: style.glow ? Theme.accent.opacity(0.7) : .clear, radius: 8)
+        } else {
+            shape.fill(Theme.card)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
+        }
     }
 }
 
@@ -691,12 +870,18 @@ struct BetaBadge: View {
     }
 }
 
-extension Image {
-    /// A logo tile's art, filling its frame: SideInstaller's own are the
-    /// `navy` patterns and a white glyph on a night-blue tile.
-    func logoArt() -> some View {
-        resizable()
+/// A logo tile's art, filling its frame: SideInstaller's own are the
+/// `navy` patterns and a white glyph on a night-blue tile.
+struct LogoArt: View {
+    let name: String
+
+    var body: some View {
+        // LC-COMBINED: follows the icon look
+        let look = (Theme.style ?? LCMirrorStyle()).iconLook
+        Image(uiImage: look.image(UIImage(named: name) ?? UIImage()))
+            .resizable()
             .scaledToFill()
+            .modifier(look)
     }
 }
 
@@ -761,8 +946,7 @@ struct BrandHeader<Accessory: View>: View {
     @ViewBuilder
     private var glyph: some View {
         if let image {
-            Image(image)
-                .logoArt()
+            LogoArt(name: image)
                 .clipShape(tile)
                 // The art's dark tile would melt into the page without it.
                 .overlay(tile.strokeBorder(Theme.hairline, lineWidth: 1))
@@ -823,7 +1007,13 @@ private struct PrimaryButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
+        let radius: CGFloat = switch Theme.style?.buttonShape {
+        case "pill": 26
+        case "rounded": 14
+        case "square": 3
+        default: Theme.controlRadius
+        }
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
             .font(.headline)
             .foregroundStyle(isEnabled ? Color.white : Theme.muted)

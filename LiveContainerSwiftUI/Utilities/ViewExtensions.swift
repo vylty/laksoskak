@@ -46,8 +46,8 @@ extension View {
         self.modifier(DocModifier(isPresented: isPresented, types: types, multiple: multiple, callback: callback, onDismiss: onDismiss))
     }
     
-    func betterContextMenu(menuProvider: @escaping () -> UIMenu) -> some View {
-        self.modifier(UIKitContextMenuModifier(menuProvider: menuProvider))
+    func betterContextMenu(menuProvider: @escaping () -> UIMenu, enabled: @escaping () -> Bool = { true }) -> some View {
+        self.modifier(UIKitContextMenuModifier(menuProvider: menuProvider, enabled: enabled))
     }
     
     func onBackground(_ f: @escaping () -> Void) -> some View {
@@ -316,9 +316,10 @@ struct ActivityViewController: UIViewControllerRepresentable {
 
 private struct UIKitContextMenuModifier : ViewModifier {
     let menuProvider: () -> UIMenu
+    let enabled: () -> Bool
     
     func body(content: Content) -> some View {
-        UIKitContextMenuContainer(menuProvider: menuProvider, content: content)
+        UIKitContextMenuContainer(menuProvider: menuProvider, enabled: enabled, content: content)
     }
 }
 
@@ -335,15 +336,17 @@ private class SizedHostingController<Content: View>: UIHostingController<Content
 
 private struct UIKitContextMenuContainer<Content: View>: UIViewControllerRepresentable {
     let menuProvider: () -> UIMenu
+    let enabled: () -> Bool
     let content: Content
 
-    init(menuProvider: @escaping () -> UIMenu,  content: Content) {
+    init(menuProvider: @escaping () -> UIMenu, enabled: @escaping () -> Bool, content: Content) {
         self.menuProvider = menuProvider
+        self.enabled = enabled
         self.content = content
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(menuProvider: menuProvider)
+        Coordinator(menuProvider: menuProvider, enabled: enabled)
     }
 
     func makeUIViewController(context: Context) -> UIHostingController<Content> {
@@ -377,13 +380,16 @@ private struct UIKitContextMenuContainer<Content: View>: UIViewControllerReprese
 
     final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
         var menuProvider: () -> UIMenu
+        let enabled: () -> Bool
 
-        init(menuProvider: @escaping () -> UIMenu) {
+        init(menuProvider: @escaping () -> UIMenu, enabled: @escaping () -> Bool) {
             self.menuProvider = menuProvider
+            self.enabled = enabled
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-            UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
+            guard enabled() else { return nil }
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
                 self.menuProvider()
             }
         }

@@ -40,6 +40,12 @@ struct LCAppBanner : View {
     @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
 
+    // LC-COMBINED: customization
+    @ObservedObject private var style = LCStyle.shared
+    @State private var pickingIcon = false
+    @ObservedObject private var editMode = LCEditMode.shared
+    @ObservedObject private var funnies = LCFunnies.shared
+
     @State private var mainColor : Color
     @State private var icon: UIImage
     
@@ -54,141 +60,22 @@ struct LCAppBanner : View {
         
         _model = ObservedObject(wrappedValue: appModel)
         _mainColor = State(initialValue: Color.clear)
-        _icon = State(initialValue: appModel.appInfo.iconIsDarkIcon(LCUtils.appGroupUserDefault.bool(forKey: "darkModeIcon")))
+        _icon = State(initialValue: LCStyle.shared.customIcon(for: appModel.appInfo.relativeBundlePath)
+            ?? appModel.appInfo.iconIsDarkIcon(LCUtils.appGroupUserDefault.bool(forKey: "darkModeIcon")))
         _mainColor = State(initialValue: extractMainHueColor())
 
     }
     @State private var mainHueColor: CGFloat? = nil
     
     var body: some View {
-
-        HStack {
-            HStack {
-                IconImageView(icon: icon)
-                    .frame(width: 60, height: 60)
-
-                VStack (alignment: .leading, content: {
-                    let color = (dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
-                    // note: keep this so the color updates when toggling dark mode
-                    let textColor = colorScheme == .dark ? color.readableTextColor() : color.readableTextColor()
-                    HStack {
-                        Text(model.displayName).font(.system(size: 16)).bold()
-                        if model.uiIsShared {
-                            Image(systemName: "arrowshape.turn.up.left.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.white)
-                                .frame(width: 16, height:16)
-                                .background(
-                                    Capsule().fill(Color("BadgeColor"))
-                                )
-                        }
-                        if model.uiIsJITNeeded {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.white)
-                                .frame(width: 16, height:16)
-                                .background(
-                                    Capsule().fill(Color("JITBadgeColor"))
-                                )
-                        }
-#if is32BitSupported
-                        if model.uiIs32bit {
-                            Text("32")
-                                .font(.system(size: 8))
-                                .foregroundColor(.white)
-                                .frame(width: 16, height:16)
-                                .background(
-                                    Capsule().fill(Color("32BitBadgeColor"))
-                                )
-                        }
-#endif
-                        if model.uiIsLocked && !model.uiIsHidden {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.white)
-                                .frame(width: 16, height:16)
-                                .background(
-                                    Capsule().fill(Color("BadgeColor"))
-                                )
-                        }
-                    }
-
-                    Text("\(model.version) - \(model.bundleIdentifier)").font(.system(size: 12)).foregroundColor(textColor)
-                    if !model.uiRemark.isEmpty {
-                        Text(model.uiRemark)
-                            .font(.system(size: 10))
-                            .foregroundColor(textColor.opacity(0.8))
-                            .lineLimit(1)
-                    }
-                    Text(model.uiSelectedContainer?.name ?? "lc.appBanner.noDataFolder".loc).font(.system(size: 8)).foregroundColor(textColor)
-                })
+        Group {
+            if style.data.layout == .grid {
+                gridTile
+            } else {
+                row
             }
-            .allowsHitTesting(false)
-            Spacer()
-            ZStack {
-                if !model.isSigningInProgress {
-                    Text("lc.appBanner.run".loc).bold().foregroundColor(.white)
-                        .lineLimit(1)
-                        .frame(height:32)
-                        .minimumScaleFactor(0.1)
-                } else {
-                    ProgressView().progressViewStyle(.circular)
-                }
-
-            }
-            .buttonStyle(BasicButtonStyle())
-            .padding()
-            .frame(idealWidth: 70)
-            .frame(height: 32)
-            .fixedSize()
-            .background(GeometryReader { g in
-                if !model.isSigningInProgress {
-                    Capsule().fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
-                } else {
-                    let w = g.size.width
-                    let h = g.size.height
-                    Capsule()
-                        .fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor"))).opacity(0.2)
-                    Circle()
-                        .fill(dynamicColors ? mainColor : (theme.color ?? Color("FontColor")))
-                        .frame(width: w * 2, height: w * 2)
-                        .offset(x: (model.signProgress - 2) * w, y: h/2-w)
-                }
-
-            })
-            .clipShape(Capsule())
-            .contentShape(Capsule())
-            .onTapGesture {
-                if #available(iOS 16.0, *) {
-                    if let currentDataFolder = model.uiSelectedContainer?.folderName,
-                       MultitaskManager.isUsing(container: currentDataFolder) {
-                        var found = false
-                        if #available(iOS 16.1, *) {
-                            found = MultitaskWindowManager.openExistingAppWindow(dataUUID: currentDataFolder)
-                        }
-                        if !found {
-                            found = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: currentDataFolder)
-                        }
-                        if found {
-                            return
-                        }
-                    }
-                    
-                    Task{ await runApp() }
-                } else {
-                    Task{ await runApp() }
-                }
-            }
-            .disabled(model.isAppRunning)
         }
-        .padding()
-        .frame(height: 88)
-        .background {
-            RoundedRectangle(cornerSize: CGSize(width:22, height: 22)).fill(dynamicColors ? mainColor.opacity(0.5) : (theme.color?.opacity(0.25) ?? Color("AppBannerBG")))
-                .onTapGesture(count: 2) {
-                    openSettings()
-                }
-        }
+        .modifier(LCScrollPop())
         .fileExporter(
             isPresented: $saveIconExporterShow,
             document: saveIconFile,
@@ -197,7 +84,12 @@ struct LCAppBanner : View {
             onCompletion: { result in
             
         })
-        .betterContextMenu(menuProvider: makeContextMenu)
+        // While editing there is no menu: a long press drags.
+        .betterContextMenu(menuProvider: makeContextMenu, enabled: { !LCEditMode.shared.apps })
+        .modifier(LCEditableApp(editing: editMode.apps, id: LCAppSortManager.shared.getUniqueIdentifier(for: model) ?? "",
+                                name: model.displayName, icon: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor),
+                                canRemove: !model.uiIsShared, angle: style.data.layout == .grid ? 1.8 : 0.6,
+                                remove: { Task { await uninstall() } }))
         .alert("lc.appBanner.confirmUninstallTitle".loc, isPresented: $appRemovalAlert.show) {
             Button(role: .destructive) {
                 appRemovalAlert.close(result: true)
@@ -233,11 +125,197 @@ struct LCAppBanner : View {
             Text(errorInfo)
         }
         .onChange(of: darkModeIcon) { newVal in
-            icon = appInfo.iconIsDarkIcon(newVal)
-            mainColor = extractMainHueColor()
+            reloadIcon(dark: newVal)
+        }
+        .onChange(of: style.iconVersion) { _ in
+            reloadIcon(dark: darkModeIcon)
+        }
+        .sheet(isPresented: $pickingIcon) {
+            LCImagePicker { style.setCustomIcon($0, for: appInfo.relativeBundlePath) }
         }
     }
     
+    // MARK: LC-COMBINED: card layouts
+
+    private var baseColor: Color {
+        // Cards follow the tint, as the icons no longer show their own color.
+        if dynamicColors { return style.data.iconStyle == .tinted ? Color(lcHex: style.data.iconTint) : mainColor }
+        if let themed = theme.color { return themed }
+        // The original monochrome only works on the soft style.
+        return style.data.card == .soft ? Color("FontColor") : .blue
+    }
+
+    private var onSolid: Bool { style.data.card == .gradient }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: style.data.cardRadius, style: .continuous)
+    }
+
+    private func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: style.data.font.design)
+    }
+
+    private func appIcon(_ side: CGFloat) -> some View {
+        Image(uiImage: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor))
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: side, height: side)
+            .modifier(style.iconLook())
+            .clipShape(RoundedRectangle(cornerRadius: side * style.data.iconShape.radiusFactor, style: .continuous))
+            .background(LCIconAnchor(radius: side * style.data.iconShape.radiusFactor))
+            // Gone from the card while it floats around.
+            .opacity(funnies.floating ? 0 : 1)
+    }
+
+    @ViewBuilder private var badges: some View {
+        if model.uiIsShared { badge("arrowshape.turn.up.left.fill", "BadgeColor") }
+        if model.uiIsJITNeeded { badge("bolt.fill", "JITBadgeColor") }
+#if is32BitSupported
+        if model.uiIs32bit {
+            Text("32")
+                .font(.system(size: 8))
+                .foregroundColor(.white)
+                .frame(width: 16, height:16)
+                .background(Capsule().fill(Color("32BitBadgeColor")))
+        }
+#endif
+        if model.uiIsLocked && !model.uiIsHidden { badge("lock.fill", "BadgeColor") }
+    }
+
+    private func badge(_ symbol: String, _ color: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 8))
+            .foregroundColor(.white)
+            .frame(width: 16, height:16)
+            .background(Capsule().fill(Color(color)))
+    }
+
+    private var row: some View {
+        let compact = style.data.layout == .compact
+        let side: CGFloat = compact ? CGFloat(style.data.iconSize) * 0.72 : CGFloat(style.data.iconSize)
+        // A picked theme colors the small text too; otherwise it stays readable neutral.
+        let textColor: Color = onSolid ? .white
+            : (!dynamicColors && theme.color != nil) ? baseColor
+            : (style.data.card == .soft ? baseColor.readableTextColor() : .secondary)
+        return HStack {
+            HStack {
+                appIcon(side)
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text(model.displayName).font(font(16, .bold)).foregroundColor(onSolid ? .white : .primary)
+                        badges
+                    }
+                    if !compact {
+                        if style.data.showBundleInfo {
+                            Text("\(model.version) - \(model.bundleIdentifier)").font(font(12)).foregroundColor(textColor)
+                        }
+                        if !model.uiRemark.isEmpty {
+                            Text(model.uiRemark).font(font(10)).foregroundColor(textColor.opacity(0.8))
+                        }
+                        if style.data.showContainer {
+                            Text(model.uiSelectedContainer?.name ?? "lc.appBanner.noDataFolder".loc).font(font(8)).foregroundColor(textColor)
+                        }
+                    }
+                }
+                .lineLimit(1)
+            }
+            .allowsHitTesting(false)
+            Spacer()
+            runButton
+        }
+        .padding(.horizontal)
+        .frame(height: max(compact ? 62 : 88, side + (compact ? 18 : 28)))
+        .background {
+            LCCardBackground(base: baseColor, dynamic: dynamicColors, shape: cardShape)
+                .onTapGesture(count: 2) {
+                    openSettings()
+                }
+        }
+    }
+
+    private var runButton: some View {
+        let fill: Color = onSolid ? .white : baseColor
+        let label: Color = onSolid ? baseColor.lcDeep() : .white
+        let shape = RoundedRectangle(cornerRadius: style.data.buttonShape.radius, style: .continuous)
+        return ZStack {
+            if !model.isSigningInProgress {
+                Text(style.data.runText.isEmpty ? "lc.appBanner.run".loc : style.data.runText)
+                    .font(font(17, .bold))
+                    .foregroundColor(label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.1)
+            } else {
+                ProgressView().progressViewStyle(.circular)
+            }
+        }
+        .padding(.horizontal)
+        .frame(idealWidth: 70)
+        .frame(height: 32)
+        .fixedSize()
+        .background(GeometryReader { g in
+            if !model.isSigningInProgress {
+                shape.fill(fill)
+            } else {
+                let w = g.size.width
+                let h = g.size.height
+                shape.fill(fill).opacity(0.2)
+                Circle()
+                    .fill(fill)
+                    .frame(width: w * 2, height: w * 2)
+                    .offset(x: (model.signProgress - 2) * w, y: h/2-w)
+            }
+        })
+        .clipShape(shape)
+        .contentShape(shape)
+        .onTapGesture { launch() }
+        .disabled(model.isAppRunning)
+    }
+
+    /// Home screen style: tap to run, long press for the menu.
+    private var gridTile: some View {
+        VStack(spacing: 6) {
+            appIcon(min(CGFloat(style.data.iconSize), style.data.gridColumns == 5 ? 48 : 68))
+                .overlay {
+                    if model.isSigningInProgress { ProgressView().progressViewStyle(.circular) }
+                }
+            Text(model.displayName)
+                .font(font(11, .medium))
+                .foregroundColor(onSolid ? .white : .primary)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .background { LCCardBackground(base: baseColor, dynamic: dynamicColors, shape: cardShape) }
+        .contentShape(Rectangle())
+        .onTapGesture { launch() }
+        .disabled(model.isAppRunning)
+    }
+
+    private func launch() {
+        if #available(iOS 16.0, *) {
+            if let currentDataFolder = model.uiSelectedContainer?.folderName,
+               MultitaskManager.isUsing(container: currentDataFolder) {
+                var found = false
+                if #available(iOS 16.1, *) {
+                    found = MultitaskWindowManager.openExistingAppWindow(dataUUID: currentDataFolder)
+                }
+                if !found {
+                    found = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: currentDataFolder)
+                }
+                if found {
+                    return
+                }
+            }
+        }
+        Task{ await runApp() }
+    }
+
+    private func reloadIcon(dark: Bool) {
+        icon = style.customIcon(for: appInfo.relativeBundlePath) ?? appInfo.iconIsDarkIcon(dark)
+        mainColor = extractMainHueColor()
+    }
+
     func makeContextMenu() -> UIMenu {
         var menuChildren: [UIMenuElement] = []
 
@@ -292,6 +370,20 @@ struct LCAppBanner : View {
                                    image: UIImage(systemName: "plus.app"),
                                    children: subMenuActions)
         sectionChildren.append(addToHomeMenu)
+
+        // LC-COMBINED: custom icon
+        sectionChildren.append(UIAction(title: "Change icon", image: UIImage(systemName: "photo")) { _ in
+            pickingIcon = true
+        })
+        if style.customIcon(for: appInfo.relativeBundlePath) != nil {
+            sectionChildren.append(UIAction(title: "Reset icon", image: UIImage(systemName: "arrow.counterclockwise")) { _ in
+                style.setCustomIcon(nil, for: appInfo.relativeBundlePath)
+            })
+        }
+
+        sectionChildren.append(UIAction(title: "Edit apps", image: UIImage(systemName: "square.grid.2x2")) { _ in
+            LCEditMode.shared.apps = true
+        })
 
         // Settings
         let settingsAction = UIAction(title: "lc.tabView.settings".loc, image: UIImage(systemName: "gear")) { _ in
@@ -425,13 +517,15 @@ struct LCAppBanner : View {
     }
     
     func extractMainHueColor() -> Color {
-        if !darkModeIcon, let cachedColor = appInfo.cachedColor {
+        let custom = LCStyle.shared.customIcon(for: appInfo.relativeBundlePath)
+        if custom != nil {
+        } else if !darkModeIcon, let cachedColor = appInfo.cachedColor {
             return Color(uiColor: cachedColor)
         } else if darkModeIcon, let cachedColor = appInfo.cachedColorDark {
             return Color(uiColor: cachedColor)
         }
         
-        guard let cgImage = appInfo.iconIsDarkIcon(darkModeIcon).cgImage else { return Color.clear }
+        guard let cgImage = (custom ?? appInfo.iconIsDarkIcon(darkModeIcon)).cgImage else { return Color.clear }
 
         let width = 1
         let height = 1
@@ -466,6 +560,9 @@ struct LCAppBanner : View {
         }
         
         let ans = Color(hue: hue, saturation: saturation, brightness: brightness)
+        if custom != nil {
+            return ans
+        }
         if darkModeIcon {
             appInfo.cachedColorDark = UIColor(ans)
         } else {
@@ -482,6 +579,73 @@ struct LCAppBanner : View {
 
 }
 
+
+/// The edit mode around one app: shake, minus badge and dragging.
+private struct LCEditableApp: ViewModifier {
+    let editing: Bool
+    let id: String
+    let name: String
+    let icon: UIImage
+    let canRemove: Bool
+    let angle: Double
+    let remove: () -> Void
+
+    func body(content: Content) -> some View {
+        dragging(content)
+            .overlay(alignment: .topLeading) {
+                if editing && canRemove {
+                    LCRemoveBadge(label: "Uninstall \(name)", action: remove).offset(x: -10, y: -10)
+                }
+            }
+            .modifier(LCJiggle(active: editing, angle: angle))
+    }
+
+    @ViewBuilder private func dragging(_ content: Content) -> some View {
+        if !editing {
+            content
+        } else if #available(iOS 16.0, *) {
+            // The icon follows the finger.
+            content.allowsHitTesting(false).contentShape(Rectangle())
+                .onDrag(lift) {
+                    Image(uiImage: icon).resizable().frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .onDrop(of: [UTType.text], delegate: drop)
+        } else {
+            content.allowsHitTesting(false).contentShape(Rectangle())
+                .onDrag(lift)
+                .onDrop(of: [UTType.text], delegate: drop)
+        }
+    }
+
+    private func lift() -> NSItemProvider {
+        LCEditMode.shared.dragged = id
+        return NSItemProvider(object: id as NSString)
+    }
+
+    private var drop: LCReorderDrop {
+        LCReorderDrop(target: id) { target in
+            if let dragged = LCEditMode.shared.dragged { LCAppSortManager.shared.move(dragged, to: target) }
+        }
+    }
+}
+
+/// Cards and tiles ease in as they scroll onto the screen.
+private struct LCScrollPop: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            let still = reduceMotion
+            content.scrollTransition { view, phase in
+                view.opacity(phase.isIdentity || still ? 1 : 0.35)
+                    .scaleEffect(phase.isIdentity || still ? 1 : 0.9)
+            }
+        } else {
+            content
+        }
+    }
+}
 
 struct LCAppSkeletonBanner: View {
     var body: some View {

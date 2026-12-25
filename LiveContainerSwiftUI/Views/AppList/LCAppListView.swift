@@ -77,16 +77,24 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @State private var helpPresent = false
     
     @State private var customSortViewPresent = false
+    @ObservedObject private var editMode = LCEditMode.shared
     
     @EnvironmentObject private var sharedModel : SharedModel
     @EnvironmentObject private var sharedAppSortManager : LCAppSortManager
     
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
+    @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) var theme = LCTheme.original
     
     @State private var isViewAppeared = false
     
     @ObservedObject var searchContext: SearchContext
+    // LC-COMBINED: list, compact or grid
+    @ObservedObject private var style = LCStyle.shared
+    private var appColumns: [GridItem] {
+        let count = style.data.layout == .grid ? style.data.gridColumns : 1
+        return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
+    }
     var sortedApps: [LCAppModel] {
         return sharedAppSortManager.sortedApps
     }
@@ -137,11 +145,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 })
                 .hidden()
                 
-                LazyVStack {
+                LazyVGrid(columns: appColumns, spacing: 10) {
                     ForEach(filteredApps, id: \.self) { app in
                         LCAppBanner(appModel: app, delegate: self, appDataFolders: $appDataFolderNames, tweakFolders: $tweakFolderNames)
                     }
-                    .transition(.scale)
+                    .transition(.scale(scale: 0.1).combined(with: .opacity))
                 }
                 .padding()
                 .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
@@ -156,10 +164,12 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     Spacer()
                                 }
                                 
-                                ForEach(filteredHiddenApps, id: \.self) { app in
-                                    LCAppBanner(appModel: app, delegate: self, appDataFolders: $appDataFolderNames, tweakFolders: $tweakFolderNames)
+                                LazyVGrid(columns: appColumns, spacing: 10) {
+                                    ForEach(filteredHiddenApps, id: \.self) { app in
+                                        LCAppBanner(appModel: app, delegate: self, appDataFolders: $appDataFolderNames, tweakFolders: $tweakFolderNames)
+                                    }
+                                    .transition(.scale)
                                 }
-                                .transition(.scale)
                                 
                             }
                             .padding()
@@ -178,16 +188,18 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     .font(.system(.title2).bold())
                                 Spacer()
                             }
-                            ForEach(filteredHiddenApps, id: \.self) { app in
-                                if sharedModel.isHiddenAppUnlocked {
-                                    LCAppBanner(appModel: app, delegate: self, appDataFolders: $appDataFolderNames, tweakFolders: $tweakFolderNames)
-                                } else {
-                                    LCAppSkeletonBanner()
+                            LazyVGrid(columns: appColumns, spacing: 10) {
+                                ForEach(filteredHiddenApps, id: \.self) { app in
+                                    if sharedModel.isHiddenAppUnlocked {
+                                        LCAppBanner(appModel: app, delegate: self, appDataFolders: $appDataFolderNames, tweakFolders: $tweakFolderNames)
+                                    } else {
+                                        LCAppSkeletonBanner()
+                                    }
                                 }
-                            }
-                            .animation(.easeInOut, value: sharedModel.isHiddenAppUnlocked)
-                            .onTapGesture {
-                                Task { await authenticateUser() }
+                                .animation(.easeInOut, value: sharedModel.isHiddenAppUnlocked)
+                                .onTapGesture {
+                                    Task { await authenticateUser() }
+                                }
                             }
                         }
                         .padding()
@@ -209,6 +221,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
 
             }
+            .lcWallpaper()
             .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
             .coordinateSpace(name: "scroll")
             .onAppear {
@@ -218,7 +231,16 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
             
             .navigationTitle("lc.appList.myApps".loc)
+            // LC-COMBINED: hidden until you pull down again at the top
+            .searchable(text: $searchContext.query, placement: .navigationBarDrawer(displayMode: .automatic))
+            .onDisappear { editMode.apps = false }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if editMode.apps {
+                        Button { editMode.apps = false } label: { Image(systemName: "checkmark") }
+                            .accessibilityLabel("Done")
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     if sharedModel.multiLCStatus != 2 {
                         if !installprogressVisible {
@@ -264,7 +286,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         Button {
                             LCUtils.openSideInstaller(delegate: self)
                         } label: {
-                            if let icon = BuiltInSideInstallerAppInfo.shared.iconIsDarkIcon(darkModeIcon) {
+                            // A picture can't take the theme color, so a theme swaps in the symbol.
+                            if theme.color == nil, let icon = BuiltInSideInstallerAppInfo.shared.iconIsDarkIcon(darkModeIcon) {
                                 IconImageView(icon: icon)
                                     .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
                             } else {
@@ -290,7 +313,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             }
                         }
                         .onChange(of: sharedAppSortManager.appSortType) { newValue in
-                            if sharedAppSortManager.appSortType == .custom {
+                            // Dragging in edit mode switches to custom without this sheet.
+                            if sharedAppSortManager.appSortType == .custom && !editMode.apps {
                                 customSortViewPresent = true
                             }
                         }
@@ -440,13 +464,6 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { obj in
             if let obj2 = obj.object as? [String: Any], let installUrl = obj2["url"] as? URL {
                 Task { await installFromUrl(urlStr: installUrl.absoluteString) }
-            }
-        }
-        .apply {
-            if #available(iOS 19.0, *), SharedModel.isLiquidGlassSearchEnabled {
-                $0
-            } else {
-                $0.searchable(text: $searchContext.query)
             }
         }
 

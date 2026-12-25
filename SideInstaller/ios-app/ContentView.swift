@@ -1748,8 +1748,8 @@ struct AppIconTile: View {
     var body: some View {
         let tile = RoundedRectangle(cornerRadius: side * 23 / 86, style: .continuous)
         Group {
-            if let image = source.iconImage {
-                Image(image)
+            if let image = source.iconImage, let picture = UIImage(named: image) {
+                Image(uiImage: (Theme.style ?? LCMirrorStyle()).iconLook.image(picture)) // LC-COMBINED
                     .resizable()
                     .scaledToFill()
             } else {
@@ -1762,6 +1762,7 @@ struct AppIconTile: View {
             }
         }
         .frame(width: side, height: side)
+        .modifier((Theme.style ?? LCMirrorStyle()).iconLook) // LC-COMBINED
         .clipShape(tile)
         // A dark icon would melt into the field without it.
         .overlay(tile.strokeBorder(Theme.hairline, lineWidth: 1))

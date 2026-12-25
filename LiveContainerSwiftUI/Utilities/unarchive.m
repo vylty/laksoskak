@@ -26,7 +26,7 @@ copy_data(struct archive *ar, struct archive *aw, NSProgress *progress)
   }
 }
 
-int extract(NSString* fileToExtract, NSString* extractionPath, NSProgress* progress)
+static int extractWithFlags(NSString* fileToExtract, NSString* extractionPath, NSProgress* progress, int extraFlags, long long maxBytes)
 {
     struct archive *a;
     struct archive *ext;
@@ -39,6 +39,7 @@ int extract(NSString* fileToExtract, NSString* extractionPath, NSProgress* progr
     flags |= ARCHIVE_EXTRACT_PERM;
     flags |= ARCHIVE_EXTRACT_ACL;
     flags |= ARCHIVE_EXTRACT_FFLAGS;
+    flags |= extraFlags;
 
     // Calculate decompressed size
     a = archive_read_new();
@@ -57,6 +58,10 @@ int extract(NSString* fileToExtract, NSString* extractionPath, NSProgress* progr
             return 1;
         }
         progress.totalUnitCount += archive_entry_size(entry);
+        if (maxBytes && progress.totalUnitCount > maxBytes) {
+            archive_read_free(a);
+            return 1;
+        }
     }
     archive_read_close(a);
     archive_read_free(a);
@@ -108,4 +113,18 @@ int extract(NSString* fileToExtract, NSString* extractionPath, NSProgress* progr
     archive_write_free(ext);
     
     return 0;
+}
+
+int extract(NSString* fileToExtract, NSString* extractionPath, NSProgress* progress)
+{
+    return extractWithFlags(fileToExtract, extractionPath, progress, 0, 0);
+}
+
+int extractUntrusted(NSString* fileToExtract, NSString* extractionPath, long long maxBytes)
+{
+    // The symlink check needs a path with no symlinks of its own (/var is one).
+    char real[PATH_MAX];
+    if (!realpath(extractionPath.fileSystemRepresentation, real)) return 1;
+    return extractWithFlags(fileToExtract, @(real), [NSProgress progressWithTotalUnitCount:0],
+                            ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS, maxBytes);
 }

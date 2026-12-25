@@ -23,6 +23,7 @@ enum LCTheme: String, CaseIterable, Identifiable {
     case cyan
     case teal
     case black
+    case custom
 
     var id: String { rawValue }
 
@@ -41,13 +42,14 @@ enum LCTheme: String, CaseIterable, Identifiable {
         case .cyan: return "Cyan"
         case .teal: return "Teal"
         case .black: return "Black"
+        case .custom: return "Custom"
         }
     }
 
     /// Bright accent for dark mode, deeper fill for light mode.
     private var components: (accent: (Int, Int, Int), fill: (Int, Int, Int))? {
         switch self {
-        case .original: return nil
+        case .original, .custom: return nil
         case .green: return ((74, 208, 110), (30, 130, 62))
         case .darkGreen: return ((62, 160, 108), (18, 92, 60))
         case .yellow: return ((250, 204, 21), (150, 112, 0))
@@ -65,6 +67,7 @@ enum LCTheme: String, CaseIterable, Identifiable {
 
     /// Nil keeps the system accent.
     var color: Color? {
+        if self == .custom { return LCStyle.shared.color1 }
         guard let components else { return nil }
         let isBlack = self == .black
         return Color(UIColor { traits in

@@ -869,6 +869,20 @@ private struct Tag: View {
     }
 }
 
+/// LC-COMBINED: a downloaded picture, tinted when the icon look asks for it.
+private struct LCTintedImage: View {
+    let image: Image
+    let look: LCIconLook
+
+    var body: some View {
+        if look.look == "tinted", let picture = ImageRenderer(content: image).uiImage {
+            Image(uiImage: look.image(picture)).resizable().scaledToFill()
+        } else {
+            image.resizable().scaledToFill()
+        }
+    }
+}
+
 /// An app's icon from its source, or a plain tile while it loads or when it
 /// has none. With `fallback`, that picture is tried when `url` fails (a
 /// developer with no GitHub picture shows their app's icon). `round` draws a
@@ -883,7 +897,8 @@ struct AppIconView: View {
         let shape = RoundedRectangle(cornerRadius: round ? side / 2 : side * 0.225, style: .continuous)
         AsyncImage(url: url) { phase in
             if let image = phase.image {
-                image.resizable().scaledToFill()
+                // LC-COMBINED
+                LCTintedImage(image: image, look: ((round ? nil : Theme.style) ?? LCMirrorStyle()).iconLook)
             } else if case .failure = phase, let fallback {
                 AppIconView(url: fallback, side: side, round: round)
             } else {
@@ -891,6 +906,8 @@ struct AppIconView: View {
             }
         }
         .frame(width: side, height: side)
+        // LC-COMBINED: app icons only, not people's pictures
+        .modifier(((round ? nil : Theme.style) ?? LCMirrorStyle()).iconLook)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 1))
     }

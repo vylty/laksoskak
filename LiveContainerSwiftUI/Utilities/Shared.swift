@@ -85,10 +85,6 @@ class SharedModel: ObservableObject {
         return false
     }()
     
-    static let isLiquidGlassSearchEnabled = {
-            return isLiquidGlassEnabled && UIDevice.current.userInterfaceIdiom == .phone
-    }()
-    
     var mainWindowOpened = false
     
     public static let keychainAccessGroupCount = 128
