@@ -71,6 +71,11 @@ enum LCTendies {
         var zoom: CGFloat = 1 { didSet { setNeedsLayout() } }
         private let folder: URL
         private var holders: [CALayer] = []
+        /// The wallpaper's animations, to put back without loading it again.
+        private var motion: [(CALayer, String, CAAnimation)] = []
+        private var loadedDark = false
+        /// Measuring draws the whole wallpaper, so each one is measured once.
+        private static var sizes: [String: CGSize] = [:]
 
         init(folder: URL) {
             self.folder = folder
@@ -78,7 +83,7 @@ enum LCTendies {
             clipsToBounds = true
             isUserInteractionEnabled = false
             // iOS drops animations in the background, so load again on the way back.
-            NotificationCenter.default.addObserver(self, selector: #selector(reload),
+            NotificationCenter.default.addObserver(self, selector: #selector(resume),
                                                    name: UIApplication.willEnterForegroundNotification, object: nil)
             // Leaving the app is not a crash, even if it gets closed right after.
             NotificationCenter.default.addObserver(self, selector: #selector(clearGuard),
@@ -88,7 +93,29 @@ enum LCTendies {
         // Animations are also dropped whenever the view leaves the screen, as on a tab switch.
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil { reload() }
+            if window != nil { resume() }
+        }
+
+        override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+            super.traitCollectionDidChange(previous)
+            if window != nil { resume() }
+        }
+
+        /// Loading is slow enough to freeze a tab switch, so it only happens the first
+        /// time, or when light and dark mode have changed since.
+        @objc private func resume() {
+            guard !holders.isEmpty, loadedDark == (traitCollection.userInterfaceStyle == .dark) else {
+                reload()
+                return
+            }
+            for (layer, key, animation) in motion { layer.add(animation, forKey: key) }
+        }
+
+        private func keepAnimations(_ layer: CALayer) {
+            for key in layer.animationKeys() ?? [] {
+                if let animation = layer.animation(forKey: key) { motion.append((layer, key, animation)) }
+            }
+            layer.sublayers?.forEach(keepAnimations)
         }
 
         @objc private func clearGuard() {
@@ -100,14 +127,16 @@ enum LCTendies {
         @objc private func reload() {
             holders.forEach { $0.removeFromSuperlayer() }
             holders = []
+            motion = []
             covered = .zero
+            loadedDark = traitCollection.userInterfaceStyle == .dark
             // A wallpaper that crashed the app last time is skipped, so the app still opens.
             let defaults = UserDefaults.standard
             guard Self.crashedFolder != folder.path else { return }
             defaults.set(folder.path, forKey: Self.guardKey)
             for bundle in LCTendies.bundles(in: folder) {
                 guard let (root, flipped) = LCTendies.load(bundle) else { continue }
-                LCTendies.showHomeState(root, dark: traitCollection.userInterfaceStyle == .dark)
+                LCTendies.showHomeState(root, dark: loadedDark)
                 let holder = CALayer()
                 holder.isGeometryFlipped = flipped
                 holder.bounds = root.bounds
@@ -118,7 +147,12 @@ enum LCTendies {
                 holders.append(holder)
             }
             holders.forEach(Self.showFirstFrames)
-            covered = Self.artSize(holders)
+            holders.forEach(keepAnimations)
+            // A newly picked wallpaper is a new folder at the same path, so the key has its file number.
+            let number = (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.systemFileNumber]
+            let sizeKey = "\(folder.path) \(number ?? 0) \(loadedDark)"
+            covered = Self.sizes[sizeKey] ?? Self.artSize(holders)
+            Self.sizes[sizeKey] = covered
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { defaults.removeObject(forKey: Self.guardKey) }
             setNeedsLayout()
         }
