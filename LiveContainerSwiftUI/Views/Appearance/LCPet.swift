@@ -14,6 +14,7 @@ final class LCPet: ObservableObject {
     private static let file = LCPath.docPath.appendingPathComponent("LCAppearance/pet.png")
 
     @Published private(set) var image = UIImage(contentsOfFile: LCPet.file.path)
+    @Published private(set) var pack = LCPetPack()
     private weak var view: LCPetView?
 
     /// Shows or removes the pet to match the toggle.
@@ -25,14 +26,23 @@ final class LCPet: ObservableObject {
         guard view == nil,
               let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else { return }
-        let pet = LCPetView(image: image)
+        let pet = LCPetView(image: image, pack: pack)
         pet.center = CGPoint(x: window.bounds.midX, y: window.safeAreaInsets.top + 80)
         window.addSubview(pet)
         view = pet
     }
 
+    /// Uses a downloaded pet zip. Returns what went wrong, or nil.
+    func importPack(_ zip: URL) -> String? {
+        if let problem = LCPetPack.install(zip) { return problem }
+        setImage(nil, keepPack: true)
+        return nil
+    }
+
     /// Saves a picture to use as the pet; nil brings Pip back.
-    func setImage(_ picked: UIImage?) {
+    func setImage(_ picked: UIImage?, keepPack: Bool = false) {
+        if !keepPack { try? FileManager.default.removeItem(at: LCPetPack.folder) }
+        pack = LCPetPack()
         var small: UIImage?
         if let picked, picked.size.width > 0, picked.size.height > 0 {
             let scale = min(1, 216 / max(picked.size.width, picked.size.height))
@@ -93,10 +103,12 @@ final class LCPetView: UIView {
     private var glanceLeft: CFTimeInterval = 0
     private var blinkIn: CFTimeInterval = 3
     private var danceLeft: CFTimeInterval = 0
+    private var row = LCPetPack.Row.idle
+    private var rowTime: CFTimeInterval = 0
     private lazy var watcher = LCTouchWatcher { [weak self] in self?.noticed($0) }
 
-    init(image: UIImage?) {
-        art = LCPetArt(image: image)
+    init(image: UIImage?, pack: LCPetPack?) {
+        art = LCPetArt(image: image, pack: pack)
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
         art.frame = bounds
         addSubview(art)
@@ -105,7 +117,7 @@ final class LCPetView: UIView {
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragged)))
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(petted)))
         isAccessibilityElement = true
-        accessibilityLabel = "Your pet"
+        accessibilityLabel = pack?.name ?? "Your pet"
         accessibilityHint = "Double tap to pet"
         accessibilityTraits = .button
     }
@@ -224,6 +236,26 @@ final class LCPetView: UIView {
         }
         art.look = eyes
 
+        if let pack = art.pack {
+            // The pet brings its own animations, so no squashing or flipping.
+            let next: LCPetPack.Row
+            if mood == .hurt { next = .failed }
+            else if airborne || held || mood == .scared { next = .jump }
+            else if mood == .love || danceLeft > 0 { next = .wave }
+            else if mood == .worried { next = .waiting }
+            else if walking { next = facing < 0 ? .runLeft : .runRight }
+            else { next = .idle }
+            if next != row { row = next; rowTime = 0 }
+            rowTime += asleep ? dt / 4 : dt
+            if next == .idle, pack.canLook, glanceLeft > 0, !asleep {
+                art.sprite = pack.look(dx: glance.x - center.x, dy: glance.y - center.y)
+            } else {
+                art.sprite = pack.frame(next, at: still ? 0 : rowTime)
+            }
+            art.setNeedsDisplay()
+            return
+        }
+
         // Stretches with speed in the air, springs back after landing, breathes at rest.
         let target = airborne && !held ? -min(abs(velocity.dy) / 5000, 0.22) : 0
         squash += (target - squash) * min(CGFloat(dt) * 10, 1)
@@ -331,13 +363,16 @@ private final class LCTouchWatcher: UIGestureRecognizer {
 /// Pip, drawn in a 72-point square, or the user's picture.
 private final class LCPetArt: UIView {
     private let image: UIImage?
+    let pack: LCPetPack?
+    var sprite: CGImage?
     var mood = LCPetMood.happy
     var step: CGFloat = 0
     var eyesShut = false
     var look = CGPoint.zero
 
-    init(image: UIImage?) {
+    init(image: UIImage?, pack: LCPetPack?) {
         self.image = image
+        self.pack = pack
         super.init(frame: .zero)
         isOpaque = false
         backgroundColor = .clear
@@ -347,6 +382,14 @@ private final class LCPetArt: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func draw(_ rect: CGRect) {
+        if pack != nil {
+            if let sprite {
+                let width = bounds.height * 192 / 208
+                UIImage(cgImage: sprite).draw(in: CGRect(x: (bounds.width - width) / 2, y: 0,
+                                                         width: width, height: bounds.height))
+            }
+            return
+        }
         if let image {
             let scale = min(bounds.width / image.size.width, bounds.height / image.size.height)
             let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)

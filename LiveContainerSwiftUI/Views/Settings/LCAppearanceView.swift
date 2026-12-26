@@ -58,6 +58,7 @@ struct LCAppearanceView: View {
     @AppStorage(LCPet.key, store: LCUtils.appGroupUserDefault) private var petEnabled = false
     @ObservedObject private var pet = LCPet.shared
     @State private var pickingPet = false
+    @State private var importingPet = false
 
     private let columns = [GridItem(.adaptive(minimum: 68), spacing: 8)]
 
@@ -266,13 +267,19 @@ struct LCAppearanceView: View {
                 .sheet(isPresented: $pickingPet) {
                     LCImagePicker { pet.setImage($0) }
                 }
-            if pet.image != nil {
+            Button { importingPet = true } label: { Label("Import pet (zip)", systemImage: "square.and.arrow.down") }
+                .betterFileImporter(isPresented: $importingPet, types: [.zip], multiple: false, callback: { urls in
+                    if let url = urls.first { message = pet.importPack(url) }
+                }, onDismiss: {
+                    importingPet = false
+                })
+            if pet.image != nil || pet.pack != nil {
                 Button("Bring Pip back") { pet.setImage(nil) }
             }
         } header: {
             Text("Pet")
         } footer: {
-            Text("Pip walks and hops around LiveContainer. Drag to pick up and throw, tap to pet. A PNG with a clear background looks best.")
+            Text("Pip walks and hops around LiveContainer. Drag to pick up and throw, tap to pet. A PNG with a clear background looks best. Sprite sheet pets made for OpenPets or Codex can be imported as a zip.")
         }
 
         Section {
