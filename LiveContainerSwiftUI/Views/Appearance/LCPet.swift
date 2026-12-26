@@ -6,6 +6,7 @@
 
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 final class LCPet: ObservableObject {
     static let shared = LCPet()
@@ -84,6 +85,15 @@ final class LCPetView: UIView {
     private var actionLeft: CFTimeInterval = 1
     private var clock: CFTimeInterval = 0
     private var grab = CGPoint.zero
+    // Positive is flattened, negative is stretched.
+    private var squash: CGFloat = 0
+    private var facing: CGFloat = 1
+    private var ignored: CFTimeInterval = 0
+    private var glance = CGPoint.zero
+    private var glanceLeft: CFTimeInterval = 0
+    private var blinkIn: CFTimeInterval = 3
+    private var danceLeft: CFTimeInterval = 0
+    private lazy var watcher = LCTouchWatcher { [weak self] in self?.noticed($0) }
 
     init(image: UIImage?) {
         art = LCPetArt(image: image)
@@ -107,7 +117,9 @@ final class LCPetView: UIView {
         // The display link keeps the view alive, so it stops when the view leaves.
         link?.invalidate()
         link = nil
-        guard window != nil else { return }
+        watcher.view?.removeGestureRecognizer(watcher)
+        guard let window else { return }
+        window.addGestureRecognizer(watcher)
         link = CADisplayLink(target: self, selector: #selector(tick))
         link?.add(to: .main, forMode: .common)
     }
@@ -117,6 +129,17 @@ final class LCPetView: UIView {
         return true
     }
 
+    /// A touch anywhere: look at it, and wake up if dozing.
+    private func noticed(_ point: CGPoint) {
+        if ignored > 25, !airborne {
+            velocity = CGVector(dx: 0, dy: -450)
+            airborne = true
+        }
+        ignored = 0
+        glance = point
+        glanceLeft = 1.5
+    }
+
     private func feel(_ new: LCPetMood, for seconds: CFTimeInterval) {
         mood = new
         moodLeft = seconds
@@ -124,6 +147,8 @@ final class LCPetView: UIView {
 
     @objc private func petted() {
         feel(.love, for: 2.5)
+        ignored = 0
+        squash = 0.3
         if !airborne { velocity = .zero }
         actionLeft = 2.5
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -173,13 +198,46 @@ final class LCPetView: UIView {
             // Getting hurt or scared wears off through worry.
             if mood == .hurt || mood == .scared { feel(.worried, for: 1.5) } else { mood = .happy }
         }
-        bubble.text = mood.bubble
-        art.mood = mood
+        animate(dt)
+    }
+
+    private func animate(_ dt: CFTimeInterval) {
+        ignored += dt
+        glanceLeft -= dt
+        danceLeft -= dt
+        blinkIn -= dt
+        if blinkIn < -0.15 { blinkIn = .random(in: 2...5) }
+        let asleep = ignored > 25 && mood == .happy && !held && !airborne
+        let still = UIAccessibility.isReduceMotionEnabled
         let walking = !airborne && !held && velocity.dx != 0
-        art.step = walking ? CGFloat(sin(clock * 12)) : 0
-        var look = CGAffineTransform(rotationAngle: held ? CGFloat(sin(clock * 9)) * 0.15 : art.step * 0.06)
-        if velocity.dx < 0 { look = look.scaledBy(x: -1, y: 1) }
-        art.transform = look
+        if velocity.dx != 0 { facing = velocity.dx < 0 ? -1 : 1 }
+
+        bubble.text = asleep ? "💤" : mood.bubble
+        art.mood = mood
+        art.eyesShut = asleep || blinkIn < 0
+        // Feet step when walking and kick when off the ground.
+        art.step = walking ? CGFloat(sin(clock * 12)) : (held || airborne) && !still ? CGFloat(sin(clock * 20)) : 0
+        var eyes = CGPoint.zero
+        if glanceLeft > 0, !asleep {
+            let dx = glance.x - center.x, dy = glance.y - center.y, far = max(hypot(dx, dy), 1)
+            eyes = CGPoint(x: dx / far * 4 * facing, y: dy / far * 3)
+        }
+        art.look = eyes
+
+        // Stretches with speed in the air, springs back after landing, breathes at rest.
+        let target = airborne && !held ? -min(abs(velocity.dy) / 5000, 0.22) : 0
+        squash += (target - squash) * min(CGFloat(dt) * 10, 1)
+        let breath = CGFloat(sin(clock * (asleep ? 1.5 : 3))) * (asleep ? 0.06 : 0.03)
+        let flat = still ? 0 : squash + breath
+        var lean: CGFloat = 0
+        if held { lean = CGFloat(sin(clock * 9)) * 0.2 }
+        else if danceLeft > 0 { lean = CGFloat(sin(clock * 14)) * 0.25 }
+        else if walking { lean = art.step * 0.1 }
+        let bob = walking ? abs(art.step) * 4 : 0
+        // Scales from the feet, so squashing never lifts them off the floor.
+        art.transform = CGAffineTransform(translationX: 0, y: Self.side / 2 * flat - bob)
+            .rotated(by: still ? 0 : lean)
+            .scaledBy(x: (1 + flat) * facing, y: 1 - flat)
         art.setNeedsDisplay()
     }
 
@@ -195,7 +253,8 @@ final class LCPetView: UIView {
             velocity.dy += 2200 * t
         } else {
             actionLeft -= dt
-            if actionLeft <= 0, mood == .happy || mood == .love { chooseAction() }
+            if ignored > 25 { velocity.dx = 0 }
+            else if actionLeft <= 0, mood == .happy || mood == .love { chooseAction() }
             if mood == .hurt || mood == .scared { velocity.dx = 0 }
         }
         at.x += velocity.dx * t
@@ -214,6 +273,7 @@ final class LCPetView: UIView {
             at.y = floor
             if airborne {
                 if velocity.dy > 1100 { feel(.hurt, for: 2) }
+                squash = min(velocity.dy / 3000, 0.35)
                 if velocity.dy > 350 {
                     velocity = CGVector(dx: velocity.dx * 0.7, dy: -velocity.dy * 0.35)
                 } else {
@@ -229,18 +289,42 @@ final class LCPetView: UIView {
     }
 
     private func chooseAction() {
-        actionLeft = .random(in: 1...3)
+        actionLeft = .random(in: 0.6...2)
         velocity = .zero
         if UIAccessibility.isReduceMotionEnabled { return }
-        switch Int.random(in: 0..<6) {
-        case 0:
-            velocity = CGVector(dx: .random(in: -150...150), dy: -700)
+        switch Int.random(in: 0..<10) {
+        case 0, 1:
+            velocity = CGVector(dx: .random(in: -200...200), dy: .random(in: -900 ... -550))
             airborne = true
-        case 1, 2, 3:
-            velocity.dx = Bool.random() ? 55 : -55
+        case 2, 3, 4, 5:
+            velocity.dx = .random(in: 50...110) * (Bool.random() ? 1 : -1)
+        case 6:
+            danceLeft = 1.2
+            actionLeft = 1.2
+        case 7:
+            // Looks around.
+            glance = CGPoint(x: .random(in: 0...(superview?.bounds.width ?? 1)), y: .random(in: 0...center.y))
+            glanceLeft = actionLeft
         default:
             break
         }
+    }
+}
+
+/// Reports where each touch starts, then fails at once so it never takes the touch from the app.
+private final class LCTouchWatcher: UIGestureRecognizer {
+    private let onTouch: (CGPoint) -> Void
+
+    init(onTouch: @escaping (CGPoint) -> Void) {
+        self.onTouch = onTouch
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { onTouch(touch.location(in: view)) }
+        state = .failed
     }
 }
 
@@ -249,6 +333,8 @@ private final class LCPetArt: UIView {
     private let image: UIImage?
     var mood = LCPetMood.happy
     var step: CGFloat = 0
+    var eyesShut = false
+    var look = CGPoint.zero
 
     init(image: UIImage?) {
         self.image = image
@@ -283,9 +369,14 @@ private final class LCPetArt: UIView {
 
         switch mood {
         case .happy, .worried:
-            ink.setFill()
-            oval(24, 36, 7, 9)
-            oval(43, 36, 7, 9)
+            if eyesShut {
+                line([(24, 41), (31, 41)], ink)
+                line([(43, 41), (50, 41)], ink)
+            } else {
+                ink.setFill()
+                oval(24 + look.x, 36 + look.y, 7, 9)
+                oval(43 + look.x, 36 + look.y, 7, 9)
+            }
         case .love:
             ("♥" as NSString).draw(at: CGPoint(x: 21, y: 30), withAttributes: heart)
             ("♥" as NSString).draw(at: CGPoint(x: 41, y: 30), withAttributes: heart)
