@@ -10,7 +10,9 @@ import UniformTypeIdentifiers
 /// Whether the app list is being edited. The cards and the list's toolbar share it.
 final class LCEditMode: ObservableObject {
     static let shared = LCEditMode()
-    @Published var apps = false
+    @Published var apps = false {
+        didSet { if apps && !oldValue { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } }
+    }
     var dragged: String?
 }
 
@@ -18,26 +20,19 @@ struct LCJiggle: ViewModifier {
     var active: Bool
     /// Degrees each way. Wide cards need much less than small tiles.
     var angle: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var swung = false
     // Each item gets its own pace, so they don't move as one.
-    @State private var duration = Double.random(in: 0.11...0.15)
-    @State private var delay = Double.random(in: 0...0.12)
+    @State private var period = Double.random(in: 0.24...0.29)
+    @State private var phase = Double.random(in: 0...(2 * .pi))
 
+    // Driven frame by frame: a repeating SwiftUI animation never moved the cards, which are hosted in UIKit.
+    // Not tied to Reduce Motion: the shake is how edit mode shows, as on the Home Screen.
     func body(content: Content) -> some View {
-        let moving = active && !reduceMotion
-        content
-            .rotationEffect(.degrees(moving ? (swung ? angle : -angle) : 0))
-            .offset(y: moving ? (swung ? 0.6 : -0.6) : 0)
-            .animation(moving ? .easeInOut(duration: duration).repeatForever(autoreverses: true).delay(delay)
-                              : .easeOut(duration: 0.15), value: swung)
-            .onAppear { start(active) }
-            .onChange(of: active) { start($0) }
-    }
-
-    private func start(_ on: Bool) {
-        // A tick later, so an item that just appeared still animates.
-        DispatchQueue.main.async { swung = on }
+        TimelineView(.animation(minimumInterval: nil, paused: !active)) { timeline in
+            let turn = timeline.date.timeIntervalSinceReferenceDate / period * 2 * .pi + phase
+            content
+                .rotationEffect(.degrees(active ? sin(turn) * angle : 0))
+                .offset(y: active ? CGFloat(cos(turn)) * 0.8 : 0)
+        }
     }
 }
 

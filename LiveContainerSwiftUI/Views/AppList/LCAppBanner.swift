@@ -89,7 +89,7 @@ struct LCAppBanner : View {
         .modifier(LCScrollPop())
         .modifier(LCEditableApp(editing: editMode.apps, id: LCAppSortManager.shared.getUniqueIdentifier(for: model) ?? "",
                                 name: model.displayName, icon: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor),
-                                canRemove: !model.uiIsShared, angle: style.data.layout == .grid ? 1.8 : 0.6,
+                                canRemove: !model.uiIsShared, angle: style.data.layout == .grid ? 2 : 1,
                                 remove: { Task { await uninstall() } }))
         .alert("lc.appBanner.confirmUninstallTitle".loc, isPresented: $appRemovalAlert.show) {
             Button(role: .destructive) {

@@ -243,6 +243,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     Text("lc.appList.manageInPrimaryTip".loc).foregroundStyle(.gray).padding()
                 }
 
+                // LC-COMBINED: the empty space below the list: hold to edit, tap to finish.
+                Color.clear
+                    .frame(height: 240)
+                    .contentShape(Rectangle())
+                    .onTapGesture { editMode.apps = false }
+                    .onLongPressGesture { editMode.apps = true }
+                    .accessibilityHidden(true)
+
             }
             .lcWallpaper()
             .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
