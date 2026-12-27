@@ -58,6 +58,11 @@ One iOS app: LiveContainer 3.8.0 is the host, SideInstaller 2.5.0 (by FrizzleM) 
 - `docs/changes-to-existing-files.diff` does not include these edits yet.
 - Not yet tested on the phone.
 
+## Redesign (2026-12-27, branch `redesign`)
+- Cards are lit from the icon in its color (`LCCardBackground`), Run buttons spring on press, Sources matches My Apps, My Apps has a real empty state.
+- Tapping Run flies the icon to the middle of the screen before the relaunch (`LCLaunchCurtain`). The JIT confirmation path has no animation.
+- Only parse-checked (tree-sitter). Not compiled, not tested on the phone.
+
 ## Ideas for next
 - Test pairing, install and the return button more on the iPhone and fix what breaks.
 - Pin litehook. Update the welcome text. Add the owner's own icon and app name (leave bundle IDs alone, they affect URL callbacks and the Live Activity).

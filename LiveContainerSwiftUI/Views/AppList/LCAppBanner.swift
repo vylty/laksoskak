@@ -75,7 +75,6 @@ struct LCAppBanner : View {
                 row
             }
         }
-        .modifier(LCScrollPop())
         .fileExporter(
             isPresented: $saveIconExporterShow,
             document: saveIconFile,
@@ -86,6 +85,8 @@ struct LCAppBanner : View {
         })
         // While editing there is no menu: a long press drags.
         .betterContextMenu(menuProvider: makeContextMenu, enabled: { !LCEditMode.shared.apps })
+        // Outside the menu's hosting controller, or it can't see the scroll view.
+        .modifier(LCScrollPop())
         .modifier(LCEditableApp(editing: editMode.apps, id: LCAppSortManager.shared.getUniqueIdentifier(for: model) ?? "",
                                 name: model.displayName, icon: style.iconLook().image(icon, corner: style.data.iconShape.radiusFactor),
                                 canRemove: !model.uiIsShared, angle: style.data.layout == .grid ? 1.8 : 0.6,
@@ -139,7 +140,7 @@ struct LCAppBanner : View {
 
     private var baseColor: Color {
         // Cards follow the tint, as the icons no longer show their own color.
-        if dynamicColors { return style.data.iconStyle == .tinted ? Color(lcHex: style.data.iconTint) : mainColor }
+        if dynamicColors { return style.data.iconStyle == .tinted ? Color(lcHex: style.data.iconTint) : mainColor.lcVivid }
         if let themed = theme.color { return themed }
         // The original monochrome only works on the soft style.
         return style.data.card == .soft ? Color("FontColor") : .blue
@@ -162,7 +163,10 @@ struct LCAppBanner : View {
             .frame(width: side, height: side)
             .modifier(style.iconLook())
             .clipShape(RoundedRectangle(cornerRadius: side * style.data.iconShape.radiusFactor, style: .continuous))
-            .background(LCIconAnchor(radius: side * style.data.iconShape.radiusFactor))
+            // The icon casts its own color. Applied before the anchor, which is a UIKit view.
+            .shadow(color: baseColor.opacity(0.4), radius: 7, y: 3)
+            .background(LCIconAnchor(radius: side * style.data.iconShape.radiusFactor,
+                                     appID: appInfo.relativeBundlePath ?? ""))
             // Gone from the card while it floats around.
             .opacity(funnies.floating ? 0 : 1)
     }
@@ -193,37 +197,42 @@ struct LCAppBanner : View {
     private var row: some View {
         let compact = style.data.layout == .compact
         let side: CGFloat = compact ? CGFloat(style.data.iconSize) * 0.72 : CGFloat(style.data.iconSize)
-        // A picked theme colors the small text too; otherwise it stays readable neutral.
-        let textColor: Color = onSolid ? .white
+        // A picked theme colors the small text too; otherwise it stays neutral.
+        let textColor: Color = onSolid ? .white.opacity(0.85)
             : (!dynamicColors && theme.color != nil) ? baseColor
-            : (style.data.card == .soft ? baseColor.readableTextColor() : .secondary)
-        return HStack {
-            HStack {
+            : .secondary
+        return HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 appIcon(side)
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text(model.displayName).font(font(16, .bold)).foregroundColor(onSolid ? .white : .primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(model.displayName).font(font(17, .semibold)).foregroundColor(onSolid ? .white : .primary)
                         badges
                     }
                     if !compact {
                         if style.data.showBundleInfo {
-                            Text("\(model.version) - \(model.bundleIdentifier)").font(font(12)).foregroundColor(textColor)
+                            Text("\(model.version) - \(model.bundleIdentifier)").font(font(12))
                         }
                         if !model.uiRemark.isEmpty {
-                            Text(model.uiRemark).font(font(10)).foregroundColor(textColor.opacity(0.8))
+                            Text(model.uiRemark).font(font(12))
                         }
                         if style.data.showContainer {
-                            Text(model.uiSelectedContainer?.name ?? "lc.appBanner.noDataFolder".loc).font(font(8)).foregroundColor(textColor)
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder").accessibilityHidden(true)
+                                Text(model.uiSelectedContainer?.name ?? "lc.appBanner.noDataFolder".loc)
+                            }
+                            .font(font(11))
                         }
                     }
                 }
+                .foregroundColor(textColor)
                 .lineLimit(1)
             }
             .allowsHitTesting(false)
-            Spacer()
+            Spacer(minLength: 0)
             runButton
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 14)
         .frame(height: max(compact ? 62 : 88, side + (compact ? 18 : 28)))
         .background {
             LCCardBackground(base: baseColor, dynamic: dynamicColors, shape: cardShape)
@@ -235,60 +244,73 @@ struct LCAppBanner : View {
 
     private var runButton: some View {
         let fill: Color = onSolid ? .white : baseColor
-        let label: Color = onSolid ? baseColor.lcDeep() : .white
+        let label: Color = onSolid ? baseColor.lcDeep() : baseColor.lcContrast(colorScheme)
         let shape = RoundedRectangle(cornerRadius: style.data.buttonShape.radius, style: .continuous)
-        return ZStack {
-            if !model.isSigningInProgress {
-                Text(style.data.runText.isEmpty ? "lc.appBanner.run".loc : style.data.runText)
-                    .font(font(17, .bold))
+        let title = style.data.runText.isEmpty ? "lc.appBanner.run".loc : style.data.runText
+        return Button(action: launch) {
+            ZStack {
+                if !model.isSigningInProgress {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill").font(.system(size: 10))
+                        Text(title)
+                            .font(font(15, .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.1)
+                    }
                     .foregroundColor(label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.1)
-            } else {
-                ProgressView().progressViewStyle(.circular)
+                } else {
+                    ProgressView().progressViewStyle(.circular)
+                }
             }
+            .padding(.horizontal, 10)
+            .frame(idealWidth: 78)
+            .frame(height: 34)
+            .fixedSize()
+            .background(GeometryReader { g in
+                if !model.isSigningInProgress {
+                    shape.fill(fill)
+                } else {
+                    let w = g.size.width
+                    let h = g.size.height
+                    shape.fill(fill).opacity(0.2)
+                    Circle()
+                        .fill(fill)
+                        .frame(width: w * 2, height: w * 2)
+                        .offset(x: (model.signProgress - 2) * w, y: h/2-w)
+                        .animation(.easeOut(duration: 0.25), value: model.signProgress)
+                }
+            })
+            .clipShape(shape)
+            .contentShape(shape)
         }
-        .padding(.horizontal)
-        .frame(idealWidth: 70)
-        .frame(height: 32)
-        .fixedSize()
-        .background(GeometryReader { g in
-            if !model.isSigningInProgress {
-                shape.fill(fill)
-            } else {
-                let w = g.size.width
-                let h = g.size.height
-                shape.fill(fill).opacity(0.2)
-                Circle()
-                    .fill(fill)
-                    .frame(width: w * 2, height: w * 2)
-                    .offset(x: (model.signProgress - 2) * w, y: h/2-w)
-            }
-        })
-        .clipShape(shape)
-        .contentShape(shape)
-        .onTapGesture { launch() }
+        .buttonStyle(LCPressStyle())
         .disabled(model.isAppRunning)
+        .accessibilityLabel("\(title) \(model.displayName)")
     }
 
     /// Home screen style: tap to run, long press for the menu.
     private var gridTile: some View {
-        VStack(spacing: 6) {
-            appIcon(min(CGFloat(style.data.iconSize), style.data.gridColumns == 5 ? 48 : 68))
-                .overlay {
-                    if model.isSigningInProgress { ProgressView().progressViewStyle(.circular) }
-                }
-            Text(model.displayName)
-                .font(font(11, .medium))
-                .foregroundColor(onSolid ? .white : .primary)
-                .lineLimit(1)
+        Button(action: launch) {
+            VStack(spacing: 6) {
+                appIcon(min(CGFloat(style.data.iconSize), style.data.gridColumns == 5 ? 48 : 68))
+                    .overlay {
+                        if model.isSigningInProgress { ProgressView().progressViewStyle(.circular) }
+                    }
+                Text(model.displayName)
+                    .font(font(11, .medium))
+                    .foregroundColor(onSolid ? .white : .primary)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .background {
+                LCCardBackground(base: baseColor, dynamic: dynamicColors, shape: cardShape,
+                                 light: UnitPoint(x: 0.5, y: 0.3), reach: 90)
+            }
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-        .background { LCCardBackground(base: baseColor, dynamic: dynamicColors, shape: cardShape) }
-        .contentShape(Rectangle())
-        .onTapGesture { launch() }
+        .buttonStyle(LCPressStyle())
         .disabled(model.isAppRunning)
     }
 
@@ -638,8 +660,8 @@ private struct LCScrollPop: ViewModifier {
         if #available(iOS 17.0, *) {
             let still = reduceMotion
             content.scrollTransition { view, phase in
-                view.opacity(phase.isIdentity || still ? 1 : 0.35)
-                    .scaleEffect(phase.isIdentity || still ? 1 : 0.9)
+                view.opacity(phase.isIdentity || still ? 1 : 0.6)
+                    .scaleEffect(phase.isIdentity || still ? 1 : 0.95)
             }
         } else {
             content

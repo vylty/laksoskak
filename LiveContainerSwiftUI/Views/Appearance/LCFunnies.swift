@@ -11,20 +11,26 @@ import CoreMotion
 /// Marks where an app icon is on screen, so zero gravity can lift it from there.
 struct LCIconAnchor: UIViewRepresentable {
     var radius: CGFloat
+    /// Which app's icon this is, so the launch animation can start from it.
+    var appID = ""
 
     func makeUIView(context: Context) -> LCIconAnchorView {
         let view = LCIconAnchorView()
         view.isUserInteractionEnabled = false
-        view.radius = radius
         LCFunnies.shared.anchors.add(view)
+        updateUIView(view, context: context)
         return view
     }
 
-    func updateUIView(_ view: LCIconAnchorView, context: Context) { view.radius = radius }
+    func updateUIView(_ view: LCIconAnchorView, context: Context) {
+        view.radius = radius
+        view.appID = appID
+    }
 }
 
 final class LCIconAnchorView: UIView {
     var radius: CGFloat = 0
+    var appID = ""
 }
 
 final class LCFunnies: NSObject, ObservableObject {

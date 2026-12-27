@@ -17,7 +17,8 @@ struct LCWallpaperView: View {
         ZStack {
             switch style.data.wallpaper {
             case .none:
-                EmptyView()
+                // Grouped gray, so the cards stand out from the screen.
+                Color(UIColor.systemGroupedBackground)
             case .gradient:
                 Color(UIColor.systemBackground)
                 style.gradient

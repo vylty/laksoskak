@@ -207,13 +207,36 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     }
 
                     let appCount = sharedModel.isHiddenAppUnlocked ? filteredApps.count + filteredHiddenApps.count : filteredApps.count
+                    // LC-COMBINED: with nothing installed, say what to do and offer it.
+                    let isEmpty = appCount == 0 && searchContext.debouncedQuery.isEmpty && sharedModel.multiLCStatus != 2
+                        && (sharedModel.hiddenApps.isEmpty || LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))
+                    if isEmpty {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 60, weight: .light))
+                            .foregroundStyle(theme.color ?? .accentColor)
+                            .padding(.top, 64)
+                            .padding(.bottom, 12)
+                            .accessibilityHidden(true)
+                    }
                     Text(appCount > 0 || searchContext.debouncedQuery != "" ? "lc.appList.appCounter %lld".localizeWithFormat(appCount) : (sharedModel.multiLCStatus == 2 ? "lc.appList.convertToSharedToShowInLC2".loc : "lc.appList.installTip".loc))
+                        .multilineTextAlignment(.center)
                         .padding(.horizontal)
                         .foregroundStyle(.gray)
                         .animation(searchContext.isTyping ? nil : .easeInOut, value: appCount)
                         .onTapGesture(count: 3) {
                             Task { await authenticateUser() }
                         }
+                    if isEmpty && !installprogressVisible {
+                        Button {
+                            choosingIPA = true
+                        } label: {
+                            Label("lc.appList.installFromIpa".loc, systemImage: "doc.badge.plus")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(theme.color)
+                        .padding(.top, 8)
+                    }
                 }.animation(searchContext.isTyping ? nil : .easeInOut, value: LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))
 
                 if sharedModel.multiLCStatus == 2 {

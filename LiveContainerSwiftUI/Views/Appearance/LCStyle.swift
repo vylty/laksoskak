@@ -415,6 +415,23 @@ extension Color {
         return String(format: "%02X%02X%02X", byte(r), byte(g), byte(b))
     }
 
+    /// An icon's average color is often muddy: keep the hue, make it bright enough to work as light.
+    var lcVivid: Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        // Grays stay gray.
+        guard s > 0.15 else { return self }
+        return Color(UIColor(hue: h, saturation: max(s, 0.55), brightness: max(b, 0.75), alpha: 1))
+    }
+
+    /// Black or white, whichever reads better on this color.
+    func lcContrast(_ scheme: ColorScheme) -> Color {
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? .black : .white
+    }
+
     /// Shifts the hue and caps brightness so white text stays readable on it.
     func lcDeep(hueShift: CGFloat = 0) -> Color {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0

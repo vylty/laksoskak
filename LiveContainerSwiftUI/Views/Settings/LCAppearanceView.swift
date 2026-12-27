@@ -44,6 +44,7 @@ private enum LCAppearanceTab: String, CaseIterable {
 }
 
 struct LCAppearanceView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tab = LCAppearanceTab.looks
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
@@ -480,7 +481,7 @@ struct LCAppearanceView: View {
                 .modifier(style.iconLook())
                 .clipShape(RoundedRectangle(cornerRadius: d.iconSize * d.iconShape.radiusFactor, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sample App").font(.system(size: 16, weight: .bold, design: d.font.design))
+                Text("Sample App").font(.system(size: 17, weight: .semibold, design: d.font.design))
                 if d.showBundleInfo {
                     Text("1.0 - com.example.app").font(.system(size: 12, design: d.font.design)).opacity(0.7)
                 }
@@ -488,11 +489,16 @@ struct LCAppearanceView: View {
             .foregroundColor(solid ? .white : .primary)
             .lineLimit(1)
             Spacer()
-            Text(d.runText.isEmpty ? "lc.appBanner.run".loc : d.runText).bold()
-                .foregroundColor(solid ? base.lcDeep() : .white)
-                .padding(.horizontal, 18)
-                .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: d.buttonShape.radius).fill(solid ? Color.white : base))
+            HStack(spacing: 5) {
+                Image(systemName: "play.fill").font(.system(size: 10))
+                Text(d.runText.isEmpty ? "lc.appBanner.run".loc : d.runText)
+                    .font(.system(size: 15, weight: .bold, design: d.font.design))
+            }
+            .foregroundColor(solid ? base.lcDeep() : base.lcContrast(colorScheme))
+            .padding(.horizontal, 18)
+            .frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: d.buttonShape.radius, style: .continuous)
+                .fill(solid ? Color.white : base))
         }
         .padding()
         .background(LCCardBackground(base: base, dynamic: dynamicColors, shape: shape))

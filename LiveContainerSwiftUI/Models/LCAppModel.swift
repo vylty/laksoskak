@@ -366,6 +366,7 @@ class LCAppModel: ObservableObject, Hashable {
                 let fileURL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("preloadLibraries.txt")
                 try fileContents?.write(to: fileURL)
             }
+            await LCLaunchCurtain.cover(self)
             LCSharedUtils.launchToGuestApp()
         }
         

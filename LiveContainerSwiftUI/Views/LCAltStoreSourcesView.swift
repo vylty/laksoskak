@@ -915,7 +915,7 @@ private struct AltStoreSourceSectionView: View {
                 .padding()
                 .background(
                     RoundedRectangle(cornerRadius: 18)
-                        .fill(Color(uiColor: UIColor.secondarySystemBackground))
+                        .fill(Color(uiColor: UIColor.secondarySystemGroupedBackground))
                 )
             } else if let source = item.source, isExpanded || isFiltering {
                 VStack(spacing: 12) {
@@ -949,22 +949,15 @@ private struct LCSourceAppBanner: View {
     let source: AltStoreSource
     let installAction: (AltStoreSourceApp) -> Void
     
-    @AppStorage("dynamicColors") private var dynamicColors = true
+    @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) private var dynamicColors = true
+    // LC-COMBINED: the same cards and buttons as My Apps
+    @AppStorage(LCTheme.key, store: LCUtils.appGroupUserDefault) private var theme = LCTheme.original
+    @ObservedObject private var style = LCStyle.shared
     @Environment(\.colorScheme) var colorScheme
     
-    private var primaryColor: Color {
-        guard dynamicColors else { return Color("FontColor") }
-        return app.tintColor ?? source.tintColor ?? Color("FontColor")
-    }
-    
-    private var textColor: Color {
-        _ = colorScheme == .dark // trigger refresh
-        let color = dynamicColors ? primaryColor : Color("FontColor")
-        return color.readableTextColor()
-    }
-    
-    private var backgroundColor: Color {
-        dynamicColors ? primaryColor.opacity(0.5) : Color("AppBannerBG")
+    private var baseColor: Color {
+        if dynamicColors, let tint = app.tintColor ?? source.tintColor { return tint.lcVivid }
+        return theme.color ?? Color("FontColor")
     }
     
     private var metadataText: String {
@@ -988,15 +981,23 @@ private struct LCSourceAppBanner: View {
     }
     
     var body: some View {
-        HStack {
+        let solid = style.data.card == .gradient
+        let secondary: Color = solid ? .white.opacity(0.85) : .secondary
+        let fill: Color = solid ? .white : baseColor
+        let label: Color = solid ? baseColor.lcDeep() : baseColor.lcContrast(colorScheme)
+        let buttonShape = RoundedRectangle(cornerRadius: style.data.buttonShape.radius, style: .continuous)
+        return HStack {
             HStack(alignment: .center, spacing: 12) {
                 SourceIconView(url: app.iconURL)
                     .frame(width: 60, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 6) {
+                    .clipShape(RoundedRectangle(cornerRadius: 60 * style.data.iconShape.radiusFactor, style: .continuous))
+                    .shadow(color: baseColor.opacity(0.4), radius: 7, y: 3)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(app.name)
-                            .font(.system(size: 16)).bold()
+                            .font(.system(size: 17, weight: .semibold, design: style.data.font.design))
+                            .foregroundColor(solid ? .white : .primary)
+                            .lineLimit(1)
                         if app.isBeta {
                             Text("lc.sources.badge.beta".loc.uppercased())
                                 .font(.system(size: 9, weight: .heavy))
@@ -1007,13 +1008,13 @@ private struct LCSourceAppBanner: View {
                         }
                     }
                     Text(metadataText)
-                        .font(.system(size: 12))
-                        .foregroundColor(textColor)
+                        .font(.system(size: 12, design: style.data.font.design))
+                        .foregroundColor(secondary)
                         .lineLimit(1)
                     if !subtitleText.isEmpty {
                         Text(subtitleText)
-                            .font(.system(size: 11))
-                            .foregroundColor(textColor)
+                            .font(.system(size: 12, design: style.data.font.design))
+                            .foregroundColor(secondary)
                             .lineLimit(1)
                     }
                 }
@@ -1024,27 +1025,25 @@ private struct LCSourceAppBanner: View {
                 installAction(app)
             } label: {
                 Text("lc.common.install".loc)
-                    .bold()
-                    .foregroundColor(.white)
+                    .font(.system(size: 15, weight: .bold, design: style.data.font.design))
+                    .foregroundColor(label)
                     .lineLimit(1)
-                    .frame(height: 32)
                     .minimumScaleFactor(0.1)
+                    .padding(.horizontal, 10)
+                    .frame(idealWidth: 78)
+                    .frame(height: 34)
+                    .fixedSize()
+                    .background(buttonShape.fill(fill))
+                    .contentShape(buttonShape)
             }
-            .buttonStyle(BasicButtonStyle())
-            .padding()
-            .frame(idealWidth: 70)
-            .frame(height: 32)
-            .fixedSize()
-            .background(
-                Capsule().fill(dynamicColors ? primaryColor : Color("FontColor"))
-            )
-            .clipShape(Capsule())
+            .buttonStyle(LCPressStyle())
+            .accessibilityLabel("\("lc.common.install".loc) \(app.name)")
         }
-        .padding()
+        .padding(.horizontal, 14)
         .frame(height: 88)
         .background {
-            RoundedRectangle(cornerSize: CGSize(width: 22, height: 22))
-                .fill(backgroundColor)
+            LCCardBackground(base: baseColor, dynamic: dynamicColors,
+                             shape: RoundedRectangle(cornerRadius: style.data.cardRadius, style: .continuous))
         }
     }
 }
